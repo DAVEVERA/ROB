@@ -37,8 +37,9 @@ function tekenvel() {
 export async function eigenVel(map = 'tekens/') {
   let lijst; try { const a = await fetch(map + 'tekens.json'); lijst = a.ok ? await a.json() : []; } catch { return null; } if (!Array.isArray(lijst) || !lijst.length) return null;
   const V = 256, c = document.createElement('canvas'), h = document.createElement('canvas'); c.width = c.height = V * 4; h.width = h.height = V; const x = c.getContext('2d'), y = h.getContext('2d', { willReadFrequently: true }); let n = 0;
-  for (const naam of lijst.slice(0, 15)) try {
-    const b = new Image(); b.src = map + naam; await b.decode(); const w = b.naturalWidth || V, g = b.naturalHeight || V, k = V / Math.max(w, g); y.clearRect(0, 0, V, V); y.drawImage(b, (V - w * k) / 2, (V - g * k) / 2, w * k, g * k);
+  const beelden = lijst.slice(0, 15).map(naam => { const b = new Image(); b.src = map + naam; return [naam, b, b.decode().then(() => 1, () => 0)]; }); // allemaal tegelijk ophalen
+  for (const [naam, b, klaar] of beelden) try {
+    if (!await klaar) throw 0; const w = b.naturalWidth || V, g = b.naturalHeight || V, k = V / Math.max(w, g); y.clearRect(0, 0, V, V); y.drawImage(b, (V - w * k) / 2, (V - g * k) / 2, w * k, g * k);
     const d = y.getImageData(0, 0, V, V).data; let l = V, r = -1, t = V, o = -1, som = 0, licht = 0; for (let i = 0; i < V * V; i++) { const a = d[i * 4 + 3]; if (a < 16) continue; const p = i % V, q = (i / V) | 0; l = Math.min(l, p); r = Math.max(r, p); t = Math.min(t, q); o = Math.max(o, q); som += a; licht += a * (0.3 * d[i * 4] + 0.59 * d[i * 4 + 1] + 0.11 * d[i * 4 + 2]) / 255; }
     if (r < l) continue; const B = r - l + 1, H = o - t + 1, X = (n % 4) * V, Y = (n >> 2) * V, donker = licht / som < 0.3, f = V * (donker ? 0.6 : 0.82) / Math.max(B, H);
     if (donker) { const m = x.createRadialGradient(X + V / 2, Y + V / 2, V * 0.28, X + V / 2, Y + V / 2, V * 0.47); m.addColorStop(0, '#f2f2f2'); m.addColorStop(0.75, '#f2f2f2'); m.addColorStop(1, '#f2f2f200'); x.fillStyle = m; x.fillRect(X, Y, V, V); }

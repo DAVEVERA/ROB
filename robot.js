@@ -191,5 +191,5 @@ export async function load(licht, opties) {
       for (const m of delen.meshes) { const a = m.geometry.attributes.merk; for (let j = 0; j < a.count; j++) a.setZ(j, d[i++] / 255); }
     } else console.warn('schaduw past niet bij de vorm');
   } catch (e) { console.warn(e); }
-  const robot = new Robot(delen, opties); robot.ogen.koppel(mat.glas); await robot.kern.eigen().catch(e => console.warn(e)); return robot;
+  const robot = new Robot(delen, opties); robot.ogen.koppel(mat.glas); robot.kern.eigen().catch(e => console.warn(e)); return robot; // logo's komen erbij zodra ze binnen zijn
 }
