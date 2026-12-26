@@ -185,7 +185,7 @@ export class Robot {
 export async function load(licht, opties) {
   const mat = maakMateriaal(maakTexturen()), delen = bouw(mat);
   if (licht) try { // vooraf berekende holtes
-    const s = atob((await (await fetch(licht)).json())[0]), d = Uint8Array.from(s, c => c.charCodeAt(0));
+    const s = await (await fetch(licht)).text(), d = Uint8Array.from(s, c => Math.round((c.charCodeAt(0) - 48) * 255 / 63)); // een teken per punt, 64 stappen
     if (d.length === delen.meshes.reduce((n, m) => n + m.geometry.attributes.position.count, 0)) {
       let i = 0;
       for (const m of delen.meshes) { const a = m.geometry.attributes.merk; for (let j = 0; j < a.count; j++) a.setZ(j, d[i++] / 255); }

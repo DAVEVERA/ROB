@@ -13,7 +13,30 @@ canvas{display:block;width:100%;height:100%}
 main img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 60%;pointer-events:none}
 #stil{display:none}.stil #stil{display:block}.stil canvas{visibility:hidden}
 </style>
-<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+<script type="importmap">{"imports":{"three":"./vendor/three-0.187.0.js","three/addons/geometries/RoundedBoxGeometry.js":"./vendor/three-0.187.0.js","three/addons/utils/BufferGeometryUtils.js":"./vendor/three-0.187.0.js"}}</script>
+<link rel="modulepreload" href="./vendor/three-0.187.0.js">
+<link rel="modulepreload" href="./benen.js">
+<link rel="modulepreload" href="./botsing.js">
+<link rel="modulepreload" href="./diepte.js">
+<link rel="modulepreload" href="./draadje.js">
+<link rel="modulepreload" href="./figuur.js">
+<link rel="modulepreload" href="./garage.js">
+<link rel="modulepreload" href="./gebaren.js">
+<link rel="modulepreload" href="./kabels.js">
+<link rel="modulepreload" href="./kader.js">
+<link rel="modulepreload" href="./kern.js">
+<link rel="modulepreload" href="./klus.js">
+<link rel="modulepreload" href="./maat.js">
+<link rel="modulepreload" href="./maatje.js">
+<link rel="modulepreload" href="./mechaniek.js">
+<link rel="modulepreload" href="./merk.js">
+<link rel="modulepreload" href="./regie.js">
+<link rel="modulepreload" href="./robot.js">
+<link rel="modulepreload" href="./schermen.js">
+<link rel="modulepreload" href="./skelet.js">
+<link rel="modulepreload" href="./toneel.js">
+<link rel="modulepreload" href="./vorm.js">
+<link rel="preload" href="schaduw.txt" as="fetch" crossorigin>
 </head>
 <body>
 <div id="rand"></div><main><canvas aria-label="Levende 3D robot"></canvas><picture id="stil"><source media="(max-aspect-ratio: 67/100)" srcset="stil-hoog.jpg"><img src="stil.jpg" alt="Robot"></picture></main>
@@ -31,7 +54,7 @@ try {
   await ruimte($('main'));
   const [{ Toneel }, { load }] = await Promise.all([import('./toneel.js'), import('./robot.js')]);
   toneel = new Toneel($('canvas')); const minder = matchMedia('(prefers-reduced-motion: reduce)');
-  robot = await load('schaduw.json', { kalm: minder.matches }); minder.addEventListener('change', e => { robot.kalm = e.matches; });
+  robot = await load('schaduw.txt', { kalm: minder.matches }); minder.addEventListener('change', e => { robot.kalm = e.matches; });
   toneel.zet(robot); toneel.teken(); toneel.start();
   wortel.classList.remove('stil'); keer(0); window.robot = robot; window.toneel = toneel; setTimeout(() => robot.gebaar.naam === 'rust' && robot.doe('zwaaien', 3), 900);
 } catch (e) {
