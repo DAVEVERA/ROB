@@ -1,0 +1,9 @@
+Eigen tekens in de buik
+
+1. Zet je bestanden in deze map. SVG of PNG met transparante achtergrond. Maximaal 15.
+2. Schrijf de namen in tekens.json, bijvoorbeeld: ["een.svg", "twee.svg", "drie.png"]
+3. Zet de site online. Klaar.
+
+Bijsnijden en schalen gaat vanzelf. Kleuren blijven zoals in je bestand.
+Donkere tekens krijgen vanzelf een lichte achtergrond.
+Lege lijst? Dan zie je de ingebouwde witte tekens.

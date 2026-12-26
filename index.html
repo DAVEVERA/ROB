@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1,viewport-fit=cover">
+<title>Robot</title>
+<meta name="claude:search" content="Levende 3D robot in zwart wit, gebouwd met Three.js. Hoofd met zes schermen als ogen op een volledig lijf met armen, handen en benen. Kijkt de bezoeker aan, reageert op tikken en slepen, zwaait, wijst, legt uit, juicht en heeft acht stemmingen. In zijn taille zweven tekens in vloeistof achter een buigzaam vlies. Uit een schermgarage komt vanzelf een vliegend minirobotje dat hem repareert, en over de vloer loopt een onnozel robotje met een draadje los.">
+<style>
+*{box-sizing:border-box}html,body{height:100%;margin:0}#rand{position:fixed;inset:0;visibility:hidden;pointer-events:none;padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+body{background:#3a3a3a;color:#f2f2f2;font:500 15px/1 system-ui,sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;-webkit-user-select:none;user-select:none}
+main{position:fixed;inset:0;height:100dvh;overflow:hidden}
+canvas{display:block;width:100%;height:100%}
+main img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 60%;pointer-events:none}
+#stil{display:none}.stil #stil{display:block}.stil canvas{visibility:hidden}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"}}</script>
+</head>
+<body>
+<div id="rand"></div><main><canvas aria-label="Levende 3D robot"></canvas><picture id="stil"><source media="(max-aspect-ratio: 67/100)" srcset="stil-hoog.jpg"><img src="stil.jpg" alt="Robot"></picture></main>
+<script type="module">
+const $ = s => document.querySelector(s), wortel = document.documentElement;
+let robot, toneel;
+
+const ruimte = el => new Promise(ok => { // pas beginnen met echte breedte en hoogte
+  const o = new ResizeObserver(() => { if (el.clientWidth > 1 && el.clientHeight > 1) { o.disconnect(); ok(); } }); o.observe(el);
+});
+const KEER = 'robot-poging';
+const keer = v => { try { if (v === undefined) return +(sessionStorage.getItem(KEER) || 0); sessionStorage.setItem(KEER, v); } catch {} return v ?? 9; };
+wortel.classList.add('stil');
+try {
+  await ruimte($('main'));
+  const [{ Toneel }, { load }] = await Promise.all([import('./toneel.js'), import('./robot.js')]);
+  toneel = new Toneel($('canvas')); const minder = matchMedia('(prefers-reduced-motion: reduce)');
+  robot = await load('schaduw.json', { kalm: minder.matches }); minder.addEventListener('change', e => { robot.kalm = e.matches; });
+  toneel.zet(robot); toneel.teken(); toneel.start();
+  wortel.classList.remove('stil'); keer(0); window.robot = robot; window.toneel = toneel; setTimeout(() => robot.gebaar.naam === 'rust' && robot.doe('zwaaien', 3), 900);
+} catch (e) {
+  console.error(e); const n = keer();
+  if (n < 2) { keer(n + 1); if (keer() === n + 1) setTimeout(() => location.reload(), 1200 * (n + 1)); } else keer(0);
+}
+</script>
+</body>
+</html>
