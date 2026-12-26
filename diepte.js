@@ -8,6 +8,7 @@ const VLOER = CAMERA.cy / 50 - LIJF.zool / 100, N = 24, STOF = 190, V3 = THREE.V
 const VORM = [
   ['hoofd', [-2.2, 2.5, 0], 'hoofd', [2.6, 2.5, 0], 3], ['borst', [-3.2, 1.6, 0], 'borst', [3.2, 1.6, 0], 2.5], ['borst', [0, 0, 0], 'heup', [0, 0, 0], 2.4],
   ...['L', 'R'].flatMap(s => [['arm' + s, [0, 0, 0], 'onderarm' + s, [0, 0, 0], 0.95], ['onderarm' + s, [0, 0, 0], 'hand' + s, [0, 0, 0], 0.85], ['hand' + s, [0, 0, 0], `v${s}21`, [0, 0, 0], 0.9], ['dij' + s, [0, 0, 0], 'scheen' + s, [0, 0, 0], 1.25], ['scheen' + s, [0, 0, 0], 'voet' + s, [0, 0, 0], 1.15], ['voet' + s, [0, -1, 0], 'voet' + s, [0, -1.2, 2.2], 1]]),
+  ...[[960, 690], [760, 620], [680, 590], [800, 570], [670, 490], [700, 600]].map(([b, h], i) => ['tv' + i, [-(b - h) / 200, h / 200, 0], 'tv' + i, [(b - h) / 200, h / 200, 0], h / 230]),
   ['dRomp', [0, 0, 0], 'dHoofd', [0, 0.8, 0], 1.15], ['mKom', [0, 0, 0], 'mBoven', [0, 0, 0], 0.95],
 ];
 const VOL = 'varying vec2 v; void main(){ v = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }';
@@ -22,8 +23,8 @@ export class Diepte {
       void main(){ vec2 p = v * 1.25 * vec2(uV, 1.0); float r = 1.0; for (int i = 0; i < ${N}; i++) { vec2 e = uB[i] - uA[i].xy, q = p - uA[i].xy; float d = length(q - e * clamp(dot(q, e) / max(dot(e, e), 1e-6), 0.0, 1.0)) - uA[i].z * 0.6; d = max(0.0, d) / uA[i].w; r *= 1.0 - 0.97 * exp(-d * d); } gl_FragColor = vec4(1.0 - r, 0.0, 0.0, 1.0); }` });
     this.veldS = new THREE.Scene(); const q = new THREE.Mesh(vlak, this.veldM); q.frustumCulled = false; this.veldS.add(q); this.veldC = new THREE.Camera();
     // 2. achtergrond
-    this.u = { uV: { value: 1 }, uVeld: { value: this.veld.texture }, uLicht: { value: new THREE.Vector2(-1, 1) }, uSchuif: { value: new THREE.Vector2() }, uOog: { value: new V3() }, uM: { value: new THREE.Matrix4() }, uT: { value: 0 } };
-    const m = new THREE.Mesh(vlak, new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: VOL, fragmentShader: `varying vec2 v; uniform float uV, uT; uniform sampler2D uVeld; uniform vec2 uLicht, uSchuif; uniform vec3 uOog; uniform mat4 uM;
+    this.u = { uV: { value: 1 }, uVeld: { value: this.veld.texture }, uLicht: { value: new THREE.Vector2(-1, 1) }, uSchuif: { value: new THREE.Vector2() }, uOog: { value: new V3() }, uM: { value: new THREE.Matrix4() }, uT: { value: 0 }, uTv: { value: new THREE.Vector4(0, 0, 0, 10) } };
+    const m = new THREE.Mesh(vlak, new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: VOL, fragmentShader: `varying vec2 v; uniform float uV, uT; uniform sampler2D uVeld; uniform vec2 uLicht, uSchuif; uniform vec3 uOog; uniform mat4 uM; uniform vec4 uTv;
       float veld(vec2 p){ return texture2D(uVeld, p / vec2(uV, 1.0) / 1.25 * 0.5 + 0.5).r; }
       void main(){
         vec2 p = v * vec2(uV, 1.0), w = v * vec2(min(uV, 1.25), 1.0) + uSchuif;
@@ -31,7 +32,8 @@ export class Diepte {
         float g = mix(0.42, 0.135, smoothstep(0.0, 1.95, hoek));
         g += 0.23 * exp(-dot((w - vec2(0.0, 0.12)) * vec2(1.0, 0.72), (w - vec2(0.0, 0.12)) * vec2(1.0, 0.72)) * 0.95);
         vec4 f = uM * vec4(v, 1.0, 1.0); vec3 d = normalize(f.xyz / f.w - uOog); float t = (${VLOER.toFixed(3)} - uOog.y) / min(d.y, -1e-4);
-        vec2 k = uOog.xz + d.xz * t; float ver = length((k - vec2(-1.0, 2.0)) * vec2(1.0, 0.62)); g += 0.17 * exp(-ver * ver / 210.0) * step(d.y, -1e-4) * smoothstep(0.0, 0.10, -d.y);
+        vec2 k = uOog.xz + d.xz * t; float ver = length((k - vec2(-1.0, 2.0)) * vec2(1.0, 0.62)); g += 0.17 * exp(-ver * ver / 210.0) * step(d.y, -1e-4) * smoothstep(0.0, 0.10, -d.y); { vec2 a = (k - uTv.xy) * vec2(1.0, 0.8); g += uTv.z * exp(-dot(a, a) / (uTv.w * uTv.w)) * step(d.y, -1e-4) * smoothstep(0.0, 0.08, -d.y); } // schijnsel van de tv's op de vloer
+
         float licht = 0.5 * veld(p - uLicht * 0.07) + 0.5 * veld(p - uLicht * 0.2), donker = 0.45 * veld(p + uLicht * 0.08) + 0.55 * veld(p + uLicht * 0.24), hier = veld(p), lucht = smoothstep(-0.75, -0.25, v.y);
         g += 0.15 * max(0.0, licht - 0.3 * hier) * (0.5 + g) * mix(0.35, 1.0, lucht); g *= 1.0 - 0.40 * max(0.0, donker - 0.45 * licht) * lucht;
         g += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 80.0;
@@ -49,7 +51,7 @@ export class Diepte {
         gl_Position = projectionMatrix * m; }`, fragmentShader: `varying vec2 q; varying float vA, vW; void main(){ float d = length(q); float scherp = max(0.0, 1.0 - d), schijf = smoothstep(1.0, 0.62, d) * (0.9 + 0.12 * smoothstep(0.4, 0.8, d)); float k = mix(scherp * scherp * 1.6, schijf, smoothstep(0.03, 0.3, vW)); if (k < 0.004) discard; gl_FragColor = vec4(vec3(k * vA), 1.0); }` }));
     this.stof.frustumCulled = false; this.stof.renderOrder = 20; scene.add(this.stof); this.half = [14, 18, 0];
   }
-  kader(aspect, half, hoog, oy, px) { this.u.uV.value = this.veldM.uniforms.uV.value = aspect; const h = 96, w = Math.max(24, Math.min(256, Math.round(h * aspect))); if (this.veld.width !== w) this.veld.setSize(w, h); this.half = [Math.min(half, 34), hoog / 2, oy]; this.stofU.uPx.value = px * 0.75; this.stofU.uSchaal.value = Math.min(1.35, Math.max(1, hoog / 36)); }
+  kader(aspect, half, hoog, oy, px, hoog0 = hoog, oy0 = oy) { this.u.uV.value = this.veldM.uniforms.uV.value = aspect; const h = 96, w = Math.max(24, Math.min(256, Math.round(h * aspect))); if (this.veld.width !== w) this.veld.setSize(w, h); this.half = [Math.min(half, 34), hoog0 / 2, oy0]; this.stofU.uPx.value = px * 0.75; this.stofU.uSchaal.value = Math.min(1.35, Math.max(1, hoog / 36)); }
   stap(dt, robot) { // stof drijft, de propeller en Draadje blazen het weg
     this.t += dt; const p = this.plek.array, s = this.snel, z = this.zaad, [hx, hy, oy] = this.half, kalm = robot?.kalm ? 0.3 : 1, t = this.t, X = hx + 5, Y0 = VLOER + 0.2, Y1 = oy + hy + 3, H = Y1 - Y0;
     if (this.vers) { this.vers = false; for (let i = 0; i < STOF; i++) { p[i * 3] *= X; p[i * 3 + 1] = Y0 + p[i * 3 + 1] * H; p[i * 3 + 2] = -30 + p[i * 3 + 2] * 56; } }
@@ -64,8 +66,8 @@ export class Diepte {
   }
   teken(renderer, camera, robot, hoog, D, blik, schuif) {
     const v = this.u.uV.value; camera.updateMatrixWorld(); if (robot) { const B = robot.botten; VORM.forEach(([n1, p1, n2, p2, r], i) => { const A = this.A[i], C = this.B[i]; if (n1[0] === 'm' && !robot.maat.buiten || !B[n1] || !B[n2]) { A.set(0, 90, 0, 0.1); C.set(0, 90); return; }
-      a.set(...p1).applyMatrix4(B[n1].matrixWorld); b.set(...p2).applyMatrix4(B[n2].matrixWorld); const e = 2 / hoog * r * D / Math.max(1, a.distanceTo(camera.position)); a.project(camera); b.project(camera); A.set(a.x * v, a.y, e, e * 1.7 + 0.06); C.set(b.x * v, b.y); }); }
-    this.u.uLicht.value.set(-0.8 * (Math.cos(blik) >= 0 ? 1 : -1) * Math.max(0.25, Math.abs(Math.cos(blik))), 0.75); this.u.uSchuif.value.set(schuif[0], schuif[1]); this.u.uOog.value.copy(camera.position); this.u.uM.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+      a.set(...p1).applyMatrix4(B[n1].matrixWorld); b.set(...p2).applyMatrix4(B[n2].matrixWorld); const e = 2 / hoog * r * (n1.startsWith('tv') ? robot.tvs.schaal : 1) * D / Math.max(1, a.distanceTo(camera.position)); a.project(camera); b.project(camera); A.set(a.x * v, a.y, e, e * 1.7 + 0.06); C.set(b.x * v, b.y); }); }
+    this.u.uLicht.value.set(-0.8 * (Math.cos(blik) >= 0 ? 1 : -1) * Math.max(0.25, Math.abs(Math.cos(blik))), 0.75); this.u.uSchuif.value.set(schuif[0], schuif[1]); this.u.uOog.value.copy(camera.position); if (robot) { const T = robot.tvs, l = T.lamp.position; this.u.uTv.value.set(l.x, l.z - 1.5, 0.16 * T.licht, 8.5 * T.schaal); } this.u.uM.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     renderer.setRenderTarget(this.veld); renderer.render(this.veldS, this.veldC); renderer.setRenderTarget(null);
   }
 }

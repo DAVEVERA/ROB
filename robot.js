@@ -9,6 +9,7 @@ import { Garage } from './garage.js';
 import { Kern } from './kern.js';
 import { Regie } from './regie.js';
 import { Draadje } from './draadje.js';
+import { Tvs } from './tvs.js';
 import { hoofdMechaniek, hals, klemmen, maakMechaniek, beweegMechaniek, veer } from './mechaniek.js';
 import { schermen, Ogen, OOGPLEK } from './schermen.js';
 import { kabels, KabelWerk, HUID, opHals } from './kabels.js';
@@ -46,7 +47,7 @@ export class Robot {
     this.arm = { L: new Arm(this.botten, 'L', -1), R: new Arm(this.botten, 'R', 1) }; this.been = [new Been(this.botten, 'L', -1), new Been(this.botten, 'R', 1)];
     this.heup = { x: w(), y: w(), rust: this.botten.heup.position.clone() }; this.hef = w(); this.schrust = ['L', 'R'].map(n => this.botten['schouder' + n].position.clone()); this.gebaar = { naam: 'rust', tot: Infinity, t0: 0 };
     this.maat = new Maatje(this, new Garage(this.botten, this.mat), new Lijfje(this.botten, this.mat, this.wortel));
-    this.kern = new Kern(this.botten, this.wortel); this.regie = new Regie(this, zaad); this.stilK = 0; this.schudt = 0; this.ruimte = new Ruimte(); this.vinger = 0; this.til = { L: 0, R: 0 }; this.draadje = new Draadje(this);
+    this.kern = new Kern(this.botten, this.wortel); this.regie = new Regie(this, zaad); this.stilK = 0; this.schudt = 0; this.ruimte = new Ruimte(); this.vinger = 0; this.til = { L: 0, R: 0 }; this.tvs = new Tvs(this); this.tvs.stel(this.ruimte); this.tvT = 20; this.draadje = new Draadje(this);
     this.t = 0; this.punt = new THREE.Vector3(0, 7, 14); this.oog = new THREE.Vector3(0, 7, 24); this.wil = { yaw: 0, pitch: 0, by: 0 };
     this.naam = 'rustig'; this.tot = Infinity; this.volume = 0; this.stem = 0; this.adem = 0; this.spanning = 0;
     this.stil = 0; this.dwaal = { over: 2, p: new THREE.Vector3(0, 7, 16) }; this.tikken = []; this.aan = true; this.volgt = null; this.laatste = null; this.vast = null; this.gewicht = 1; this.wissel = 9;
@@ -67,7 +68,7 @@ export class Robot {
   wijs(x, y, camera) { // plek van de vinger of muis, in ndc
     straal.origin.setFromMatrixPosition(camera.matrixWorld); straal.direction.set(x, y, 0.5).unproject(camera).sub(straal.origin).normalize();
     camera.getWorldDirection(v1); vlak.setFromNormalAndCoplanarPoint(v1, v2.set(0, 7, 0).addScaledVector(v1, -6.2));
-    if (this.vast?.draadje) { const D = this.draadje; if (!D.hand && Math.hypot(x - this.vastXY[0], y - this.vastXY[1]) > 0.035) D.pak(); vlak.setFromNormalAndCoplanarPoint(v1.setY(0).normalize(), this.vast.start); if (D.hand && straal.intersectPlane(vlak, v2)) D.hand.set(klem(v2.x, -this.ruimte.loop(5), this.ruimte.loop(5)), klem(v2.y, -9, 12), Math.max(4.4, D.p.z)); this.stil = 0; return; }
+    if (this.vast?.draadje) { const D = this.draadje; if (!D.hand && Math.hypot(x - this.vastXY[0], y - this.vastXY[1]) > 0.035) D.pak(); vlak.setFromNormalAndCoplanarPoint(v1.setY(0).normalize(), this.vast.start); if (D.hand && straal.intersectPlane(vlak, v2)) D.hand.set(this.ruimte.klem(v2.x, 5), klem(v2.y, -9, 12), Math.max(4.4, D.p.z)); this.stil = 0; return; }
     if (this.vast?.maat) { vlak.setFromNormalAndCoplanarPoint(v1, this.vast.start); if (straal.intersectPlane(vlak, v2)) this.maat.vastgepakt.copy(v2); this.stil = 0; return; }
     const m = this.maat; if (m.fase === 'vrij') { const [d, r] = m.opBeeld(x, y, camera), sn = this.wijsV ? Math.hypot(x - this.wijsV[0], y - this.wijsV[1]) : 0; if (d < r * 1.25 && sn > 0.05 && !(m.schrikT > 0)) m.schrik(0.6); } this.wijsV = [x, y];
     const p = new THREE.Vector3(); if (!straal.intersectPlane(vlak, p)) return;
@@ -140,7 +141,7 @@ export class Robot {
     // 5. benen, voeten staan vast
     for (const q of this.been) { q.stap(); q.b[0].updateMatrixWorld(true); }
     // 6 tot 8. zuigers, kabels, schermen
-    richtZuigers(bo, this.zuigers); this.draadje.stap(dt); this.maat.stap(dt); this.maat.garage.lampen(LAMP); this.maat.klus.lampen(LAMP); this.kabel.stap(dt); this.kern.stap(dt, this); this.ogen.stap(dt, this, bo.hoofd);
+    richtZuigers(bo, this.zuigers); this.tvs.stap(dt); this.draadje.stap(dt); this.maat.stap(dt); this.maat.garage.lampen(LAMP); this.maat.klus.lampen(LAMP); this.kabel.stap(dt); this.kern.stap(dt, this); this.ogen.stap(dt, this, bo.hoofd);
   }
   armen(dt) {
     const g = this.gebaar; if (this.t > g.tot) this.doe(g.daarna, 3); const gb = GEBAAR[this.gebaar.naam], t = this.t - this.gebaar.t0, leven = this.kalm ? 0.2 : 1;
@@ -153,7 +154,7 @@ export class Robot {
         if (d.naar) { w.copy(this.punt); bo_(this.botten['schouder' + n], w, sp); f = w.clone().normalize(); f.z = Math.max(f.z, 0.25); f.normalize(); w.copy(f).multiplyScalar(d.naar * (a.r.S.distanceTo(a.r.E) + a.r.E.distanceTo(a.r.P))); }
         else { w.copy(W(561 + s * d.pols[0] * (1 - (d.pols[0] > 900 ? 0.2 : d.pols[0] > 800 ? 0.12 : 0) * this.ruimte.smal), d.pols[1], d.pols[2] + (d.pols[0] > 900 ? 130 * this.ruimte.smal : 0))).sub(sp); f = v(d.vingers); }
         for (const [as, m, sn, fa] of d.beweeg ?? []) { const q = Math.sin(t * sn + fa) * Math.min(1, t * 1.5) * leven; if (as === 'kantel') kantel += q * m * (1 - 0.35 * this.ruimte.smal); else w[as] += q * m / 100 * (as === 'x' ? s : 1); }
-        { const Q = this.ruimte, top = s * (w.x + sp.x + f.x * 4.3), dwars = Math.abs(f.y * v(d.palm).z - f.z * v(d.palm).y), over = top - Q.x(w.z + sp.z + f.z * 4.3, 0.5 + 0.5 * Q.smal + 1.5 * dwars); if (over > 0) w.x -= s * over; } // vingertoppen blijven binnen beeld
+        { const Q = this.ruimte, top = s * (w.x + sp.x + f.x * 4.3), dwars = Math.abs(f.y * v(d.palm).z - f.z * v(d.palm).y), over = top - Q.rand(s, w.z + sp.z + f.z * 4.3, 0.5 + 0.5 * Q.smal + 1.5 * dwars); if (over > 0) w.x -= s * over; } // vingertoppen blijven binnen beeld
         const el = v([d.elleboog[0] * (1 - 0.75 * this.ruimte.smal), d.elleboog[1], d.elleboog[2]]);
         const y = f.clone().negate(), z = v(d.palm).negate(); if (kantel) y.applyAxisAngle(z, kantel * s); z.addScaledVector(y, -z.dot(y)).normalize(); const x = new THREE.Vector3().crossVectors(y, z);
         const H = new THREE.Quaternion().setFromRotationMatrix(terugM.makeBasis(x, y, z)); if (a.nieuw) { a.zoek(w, H, el); a.nieuw = false; } else a.los(w, H, el, 4); vorm = VINGERS[d.vorm];
@@ -173,7 +174,9 @@ export class Robot {
     else if (this.vast) this.punt.copy(this.vast.keten.p[this.vast.i]).z += 1.2;
     else if (am && (this.maat.fase !== 'vrij' || this.stil > 1.4 || this.stilK > 0.3)) { this.punt.lerp(am, 1 - Math.exp(-dt * 9)); if (this.maat.fase !== 'vrij') this.stil = Math.min(this.stil, 20); }
     else if (da && (this.stil > 1.4 || this.vast?.draadje)) { this.punt.lerp(da, 1 - Math.exp(-dt * 7)); this.stil = Math.min(this.stil, 40); }
+    else if (this.tvs.actief >= 0) this.punt.lerp(this.tvs.kast[this.tvs.actief].mid, 1 - Math.exp(-dt * 6)); // de bezoeker bekijkt een scherm, de robot kijkt mee
     else if (this.volgt && this.stil < 5) this.punt.copy(this.volgt);
+    else if ((this.tvT -= dt) < 0) { const q = this.tvs.kast[this.draadje.doen.nr ?? Math.floor(this.kans() * 6)]; this.punt.lerp(q.mid, 1 - Math.exp(-dt * 5)); if (this.tvT < -3.2) { this.tvT = 14 + this.kans() * 20; d.over = 0; } }
     else if ((d.over -= dt) < 0) { // zelf rondkijken, vaak terug naar de bezoeker
       const r = this.kans; d.over = 1.1 + r() * (this.naam === 'moe' ? 6 : 3.4);
       if (r() < 0.45) this.punt.copy(this.oog); else this.punt.set((r() - 0.5) * 15, 6 + (r() - 0.45) * 8, 8 + r() * 5); this.kant = r() < 0.5 ? -1 : 1;

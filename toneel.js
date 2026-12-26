@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { CAMERA, LIJF } from './figuur.js';
 import { Diepte } from './diepte.js';
-import { kader, Ruimte } from './kader.js';
+import { kader, Ruimte, VLOER } from './kader.js';
 
 export class Toneel {
   constructor(doek) {
@@ -10,7 +10,7 @@ export class Toneel {
     const r = (this.renderer = new THREE.WebGLRenderer({ canvas: doek, antialias: true, powerPreference: 'high-performance' }));
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true;
-    this.rem = 1; this.tel = 0; this.ruimte = new Ruimte(); this.sluip = { x: 0, y: 0, wx: 0, wy: 0, t: 0 };
+    this.rem = 1; this.tel = 0; this.ruimte = new Ruimte(); this.sluip = { x: 0, y: 0, wx: 0, wy: 0, t: 0 }; this.kijk = { nr: -1, k: 0, h: 20, m: 0, x: 0 };
     this.scene = new THREE.Scene(); this.licht(); this.achtergrond(); this.vloer(); this.schaduwZ = 9; this.zuinig = matchMedia('(pointer: coarse)').matches;
     this.camera = new THREE.PerspectiveCamera(30, 1, 6, 60);
     this.blik = { yaw: 0, pitch: 0, zoom: 0, dy: 0, dp: 0, dz: 0 }; this.bediening();
@@ -57,7 +57,7 @@ export class Toneel {
     const dpr = Math.min(window.devicePixelRatio || 1, 2), s = Math.max(0.6, Math.min(dpr, Math.sqrt(6e6 / (w * h))) * this.rem); if (this.maat[0] === w && this.maat[1] === h && this.scherpte === s) return; // nooit meer dan 6 miljoen punten
     this.scherpte = s; this.maat = [w, h]; this.renderer.setPixelRatio(s); this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
     const q = document.getElementById('rand'), c = q && getComputedStyle(q), n = k => parseFloat(c?.['padding' + k]) || 0; this.rand = { t: n('Top'), r: n('Right'), b: n('Bottom'), l: n('Left') }; // inkeping en thuisbalk
-    this.ruimte.zet(w, h, this.rand); if (this.robot) this.robot.vinger = this.vinger(); this.vuil = true;
+    this.ruimte.zet(w, h, this.rand); if (this.robot) { this.robot.vinger = this.vinger(); this.robot.tvs.stel(this.ruimte); this.schaduwZ = 9; } this.vuil = true;
   }
   vinger() { return (matchMedia('(any-pointer: coarse)').matches ? 26 : 9) / this.maat[1] * 2; } // kleinste raakmaat in beeld
   ndc(e) { const r = this.doek.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; }
@@ -65,7 +65,7 @@ export class Toneel {
     const b = this.blik, d = this.doek, vinger = new Map(); let knijp = 0, vast = false, begin = null;
     d.style.touchAction = 'none'; const c = this.camera, doe = (n, ...x) => { try { return this.robot?.[n](...x); } catch (e) { console.error(e); } };
     const los = e => {
-      if (vast) doe('laat'); else if (begin && e.type === 'pointerup' && begin.weg < 8 && performance.now() - begin.t < 450) doe('tik', ...this.ndc(e), c);
+      if (vast) doe('laat'); else if (begin && e.type === 'pointerup' && begin.weg < 8 && performance.now() - begin.t < 450) this.tik(...this.ndc(e), doe);
       vinger.delete(e.pointerId); knijp = 0; vast = false; begin = null; d.style.cursor = '';
     };
     d.addEventListener('pointerdown', e => {
@@ -76,8 +76,9 @@ export class Toneel {
     });
     d.addEventListener('pointermove', e => {
       const [mx, my] = this.ndc(e); if (!vast) Object.assign(this.sluip, { wx: mx, wy: my, t: 0 });
-      doe('wijs', ...this.ndc(e), c); const o = vinger.get(e.pointerId); if (!o) return;
+      doe('wijs', ...this.ndc(e), c); const o = vinger.get(e.pointerId); if (!o) { if (e.pointerType === 'mouse') d.style.cursor = this.opTv(mx, my) >= 0 ? 'pointer' : ''; return; }
       if (begin) begin.weg += Math.hypot(e.clientX - o[0], e.clientY - o[1]);
+      if (this.kijk.nr >= 0 && vinger.size === 1) { vinger.set(e.pointerId, [e.clientX, e.clientY]); return; }
       if (vinger.size === 1 && !vast && (!begin || begin.weg >= 8)) {
         b.dy -= (e.clientX - o[0]) * 0.006; b.dp = Math.max(-0.25, Math.min(0.5, b.dp + (e.clientY - o[1]) * 0.004));
       }
@@ -86,18 +87,27 @@ export class Toneel {
     });
     d.addEventListener('pointerup', los); d.addEventListener('pointercancel', los);
     d.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
-    d.addEventListener('dblclick', () => this.recht());
+    d.addEventListener('dblclick', () => { if (this.kijk.nr < 0) this.recht(); }); window.addEventListener('keydown', e => { if (e.key === 'Escape') this.bekijk(-1); });
     d.addEventListener('webglcontextlost', e => { e.preventDefault(); });
     d.addEventListener('webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; });
   }
-  zet(robot) { this.robot = robot; this.scene.add(robot.wortel); robot.ruimte = this.ruimte; robot.vinger = this.vinger(); this.stappen.push(dt => robot.stap(dt)); }
-  zoom(f) { this.blik.dz = Math.max(0, Math.min(1.25, this.blik.dz + Math.log(f) * 0.9)); }
+  zet(robot) { this.robot = robot; this.scene.add(robot.wortel); robot.ruimte = this.ruimte; robot.vinger = this.vinger(); robot.tvs.stel(this.ruimte); this.schaduwZ = 9; this.stappen.push(dt => robot.stap(dt)); }
+  // tv's van dichtbij: tik op een scherm, tik ernaast of nog eens om terug te gaan
+  opTv(x, y) { const R = this.robot; if (!R || Math.cos(this.blik.yaw) < 0.3) return -1; const c = this.camera, r = (this.straal ??= new THREE.Raycaster()); if (R.opScherm(x, y, c) >= 0 || (Math.abs(R.raak.x) < 5.4 && R.raak.y > -0.4 && R.raak.y < 7)) return -1; r.setFromCamera(this.punt2 ??= new THREE.Vector2(), c); r.setFromCamera(this.punt2.set(x, y), c); return R.tvs.raak(r.ray, 0.3); }
+  tik(x, y, doe) { const i = this.opTv(x, y); if (i >= 0) return this.bekijk(i === this.kijk.nr ? -1 : i); if (this.kijk.nr >= 0) { this.bekijk(-1); return; } doe('tik', x, y, this.camera); }
+  bekijk(i) { const k = this.kijk; if (i === k.nr || !this.robot) return; if (i >= 0) { const p = this.tvBeeld(i); if (k.k < 0.02) Object.assign(k, p); this.recht(); this.blik.dz = 0; } k.nr = i; this.robot.tvs.actief = i; if (i >= 0) { this.robot.draadje.roep(); if (this.robot.gebaar.naam !== 'landen') this.robot.doe('rust'); } this.robot.stil = 0; this.vuil = true; }
+  tvBeeld(i) { // kader om een scherm, met de robot of Draadje ernaast nog in beeld
+    const [w, h] = this.maat, R = this.ruimte, q = this.robot.tvs.kast[i], b = q.k.b / 100 * q.s, H = q.k.h / 100 * q.s, f = R.D / (R.D - q.mid.z), staand = w < h; const hoog = Math.max(H * f * h / Math.min(h * (staand ? 0.3 : 0.44), 460), b * f * h / (w * (staand ? 0.62 : 0.4))), breed = hoog * w / h;
+    const x = q.mid.x * f + breed * (staand ? 0.14 : 0.2), y = Math.max(R.midden + (q.mid.y - R.midden) * f + hoog * (staand ? 0.06 : 0.1), R.midden + (VLOER - R.midden) * 1.0 + hoog * 0.5 - 2.2); return { h: Math.min(hoog, R.hoog), m: y, x };
+  }
+  zoom(f) { if (this.kijk.nr >= 0 && f < 0.97) return this.bekijk(-1); if (this.kijk.nr >= 0) return; this.blik.dz = Math.max(0, Math.min(1.25, this.blik.dz + Math.log(f) * 0.9)); }
   recht() { const v = Math.round(this.blik.yaw / (Math.PI * 2)) * Math.PI * 2; Object.assign(this.blik, { dy: v, dp: 0 }); }
   stap(dt) {
     const b = this.blik, f = 1 - Math.exp(-dt * 11);
     for (const [a, z] of [['yaw', 'dy'], ['pitch', 'dp'], ['zoom', 'dz']]) {
       const d = b[z] - b[a]; if (Math.abs(d) > 1e-4) { b[a] += d * f; this.vuil = true; } else b[a] = b[z];
     }
+    { const k = this.kijk; k.k += ((k.nr >= 0 ? 1 : 0) - k.k) * (1 - Math.exp(-dt * 3.2)); if (k.nr >= 0) { const p = this.tvBeeld(k.nr), z = 1 - Math.exp(-dt * 4); k.h += (p.h - k.h) * z; k.m += (p.m - k.m) * z; k.x += (p.x - k.x) * z; } else if (k.k < 0.001) k.k = 0; }
     const q = this.sluip, kalm = this.robot?.kalm ? 0 : 1, zacht = 1 - Math.exp(-dt * 2.2); q.t += dt; q.n = (q.n ?? 0) + dt; if (q.t > 4) { q.wx *= Math.exp(-dt * 0.8); q.wy *= Math.exp(-dt * 0.8); } // het beeld glijdt een fractie mee met de blik
     q.x += (kalm * (q.wx * 0.75 + 0.32 * Math.sin(q.n * 0.21)) - q.x) * zacht; q.y += (kalm * (q.wy * 0.6 + 0.3 * Math.sin(q.n * 0.17 + 1)) - q.y) * zacht;
     for (const s of this.stappen) try { s(dt); } catch (e) { console.error(e); }
@@ -106,10 +116,10 @@ export class Toneel {
   teken() {
     if (!this.maat[0]) return;
     const b = this.blik, c = this.camera, z = b.zoom, u = Math.min(1, z), mix = (a, q) => a + (q - a) * u, top = 14.6, voet = CAMERA.cy / 50 - LIJF.zool / 100; // 0 is heel, 1 is hoofd en schouders
-    const k = kader(this.maat[0], this.maat[1], this.rand, z), D = k.D, oy = k.midden, q = this.sluip, yaw = b.yaw + q.x * 0.05, pitch = b.pitch + q.y * 0.016; c.fov = 2 * Math.atan(k.hoog / 2 / D) * 180 / Math.PI; c.near = D * 0.3; c.far = D * 3; c.updateProjectionMatrix();
+    const k = kader(this.maat[0], this.maat[1], this.rand, z), half0 = k.half, hoog0 = k.hoog, mid0 = k.midden; { const t = this.kijk, a = t.k; if (a > 0) { k.hoog *= Math.pow(t.h / k.hoog, a); k.midden += (t.m - k.midden) * a; k.zij += (t.x - k.zij) * a; } } const D = k.D, oy = k.midden, q = this.sluip, yaw = b.yaw + q.x * 0.05, pitch = b.pitch + q.y * 0.016; c.fov = 2 * Math.atan(k.hoog / 2 / D) * 180 / Math.PI; c.near = D * 0.3; c.far = D * 3; c.updateProjectionMatrix();
     c.position.set(Math.sin(yaw) * Math.cos(pitch) * D, oy + Math.sin(pitch) * D, Math.cos(yaw) * Math.cos(pitch) * D); c.lookAt(0, oy, 0); if (k.zij) c.translateX(k.zij); this.robot?.oog.copy(c.position);
-    this.diepte.kader(c.aspect, k.half, k.hoog, oy, k.hoog / this.maat[1]);
-    if (Math.abs(this.schaduwZ - u) > 0.02) { this.schaduwZ = u; const k = this.sleutel, q = k.shadow.camera, sy = mix((top + voet) / 2, 7); k.target.position.y = sy; k.position.set(-7 - 6 * (1 - u), sy + mix(24, 12), mix(26, 15)); Object.assign(q, { left: -mix(16, 9), right: mix(16, 9), top: mix(17, 9), bottom: -mix(19, 9), near: 2, far: mix(70, 40) }); q.updateProjectionMatrix(); }
+    this.diepte.kader(c.aspect, half0, k.hoog, oy, k.hoog / this.maat[1], hoog0, mid0);
+    if (Math.abs(this.schaduwZ - u) > 0.02) { this.schaduwZ = u; const k = this.sleutel, q = k.shadow.camera, sy = mix((top + voet) / 2, 7); k.target.position.y = sy; k.position.set(-7 - 6 * (1 - u), sy + mix(24, 12), mix(26, 15)); Object.assign(q, { left: -mix(this.links = Math.max(16, this.robot ? 4.4 - this.robot.tvs.links * 0.895 + 3 : 16), 9), right: mix(16, 9), top: mix(17, 9), bottom: -mix(19, 9), near: 2, far: mix(78, 40) }); q.updateProjectionMatrix(); const br = this.zuinig ? 2048 : Math.min(3584, Math.round(mix(this.links + 16, 18) / mix(32, 18) * 16) * 128); if (k.shadow.mapSize.x !== br) { k.shadow.mapSize.x = br; k.shadow.map?.dispose(); k.shadow.map = null; } }
     if (this.robot) { this.robot.teken(this.renderer); this.beeld = (this.beeld ?? 0) + 1; if (!this.zuinig || this.beeld % 2) this.renderer.shadowMap.needsUpdate = true; }
     this.diepte.teken(this.renderer, c, this.robot, k.hoog, D, b.yaw, [q.x * 0.05, q.y * 0.03]); this.renderer.render(this.scene, c); this.vuil = false;
   }
