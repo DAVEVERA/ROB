@@ -55,7 +55,7 @@ export function bouwTvs(v) {
 /* ---------- opstellingen: [x, y, z, draai, schaal] per kast, x naar rechts is richting robot ---------- */
 const op = (...l) => l.reduce((y, i) => y + KASTEN[i].h * S, 0);
 const STAND = {
-  breed: { b: 25.6, kast: [[5.4, 0, 0, -0.05, 1], [5.1, op(0), -0.1, 0.10, 1], [5.9, op(0, 1), 0.1, -0.16, 1], [-3.5, 0, 1.3, 0.07, 1], [-3.2, op(3), 1.1, 0.24, 1], [-11.4, 0, 0.5, 0.42, 1]] },
+  breed: { b: 25.6, kast: [[-1.1, 0, 0, 0.02, 1], [-1.4, op(0), -0.1, 0.10, 1], [-0.6, op(0, 1), 0.1, -0.12, 1], [-9.95, 0, 0.9, 0.16, 1], [-9.65, op(3), 0.7, 0.3, 1], [7.5, 0, 0.7, -0.2, 1]] },
   twee: { b: 17, kast: [[3.9, 0, 0, -0.03, 0.94], [3.7, op(0) * 0.94, 0, 0.1, 1], [-4.3, op(3, 5), 0.6, 0.2, 1], [-4.5, 0, 0.9, 0.12, 1], [4.1, op(0) * 0.94 + op(1), 0, -0.1, 1], [-4.2, op(3), 0.7, 0.3, 1]] },
   toren: { b: 7.6, kast: [[0, 0, 0, 0.05, 0.79], [-0.15, op(0) * 0.79 + op(3) * 0.92 + op(5), 0.1, 0.2, 0.96], [0.1, op(0) * 0.79 + op(3) * 0.92 + op(5) + op(1) * 0.96 + op(4) * 1.04, 0, 0.12, 1.02], [0.2, op(0) * 0.79, 0.2, 0.02, 0.92], [0.2, op(0) * 0.79 + op(3) * 0.92 + op(5) + op(1) * 0.96, 0, -0.04, 1.04], [-0.1, op(0) * 0.79 + op(3) * 0.92, 0, 0.14, 1]] },
 };
@@ -127,7 +127,7 @@ export class Tvs {
     this.links = x - STAND[n].b * s / 2 - 1; this.rechts = x + STAND[n].b * s / 2; const B = STAND[n].b * s; this.vlek.position.set(x + 0.2, VLOER + 0.011, z + 0.5 * s); this.vlek.scale.set(B * 1.26, 10.5 * s, 1); this.lamp.position.set(x + B * 0.08, VLOER + (n === 'toren' ? 13 : 7.5) * s, z + 7.4 * s);
   }
   // plek voor Draadje: schuin voor een scherm op de vloer, zo zie je zijn gezicht nog
-  zitplek(r, i = -1) { let l = this.kast.filter(q => q.onder); if (i >= 0) l = [l.reduce((a, b) => Math.abs(b.mid.x - this.kast[i].mid.x) < Math.abs(a.mid.x - this.kast[i].mid.x) ? b : a)]; const q = l[Math.floor(r() * l.length)], s = this.naam === 'toren' ? 0.85 : q.i ? 0.5 : 1, a = Math.atan2(q.uit.x, q.uit.z) + s, af = (this.naam === 'toren' ? 6.2 : 6.6) * Math.max(0.8, this.schaal); return { nr: q.i, x: q.mid.x + Math.sin(a) * af, z: Math.min(2.4, q.mid.z + Math.cos(a) * af) }; }
+  zitplek(r, i = -1) { let l = this.kast.filter(q => q.onder); if (i >= 0) l = [l.reduce((a, b) => Math.abs(b.mid.x - this.kast[i].mid.x) < Math.abs(a.mid.x - this.kast[i].mid.x) ? b : a)]; const q = l[Math.floor(r() * l.length)], s = this.naam === 'toren' ? 0.85 : q.i === 5 ? 0.8 : 0.5, a = Math.atan2(q.uit.x, q.uit.z) + s, af = (this.naam === 'toren' ? 6.2 : 6.6) * Math.max(0.8, this.schaal); return { nr: q.i, x: q.mid.x + Math.sin(a) * af, z: Math.min(2.4, q.mid.z + Math.cos(a) * af) }; }
   wissel(i, soort) { const q = this.kast[i]; if (q.u.uEigen.value) { q.stoor = false; q.ruis = 1; if (q.loop) this.volgende(q, true); else q.soort = q.soort < 10 ? 10 : q.soort + 1; return; } if (soort === undefined) { const l = [1, 2, 3, 4, 5, 6].filter(n => n !== q.soort && this.kast.filter(o => o !== q && (o.naar ?? o.soort) === n).length < (n === 3 ? 2 : 1)); let som = l.reduce((a, n) => a + KIJKT[n], 0) * this.r(); soort = l[0] ?? 3; for (const n of l) if ((som -= KIJKT[n]) <= 0) { soort = n; break; } } q.naar = soort; q.ruis = 1; q.volgt = 11 + this.r() * 16; }
   storing(i) { const q = this.kast[i]; if (q.u.uEigen.value) { q.stoor = true; q.stoorT = 14; q.ruis = 1; q.soort = 0; return; } q.naar = 0; q.ruis = 1; q.volgt = 99; }
   // welk scherm ligt onder de vinger
