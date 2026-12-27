@@ -28,7 +28,8 @@ const OOG = [ // [naam, x, y, z, breed, hoog, index in de ogenatlas]
 const SCHOUDER = 204, ARM = [118, 108, 66];
 const VLAG = { x: -210, y: 240, z: -262, lang: 290, n: 3 };
 const KANT = [['L', -1], ['R', 1]];
-const VOET = { x: 3.15, z: 0.1, r: 1.92 };                                   // de twee voeten van de grote robot, waar hij omheen moet
+const VOET = { x: 3.15, z: 0.1, bx: 1.35, bz: 2.1 };                         // de twee voeten van de grote robot, als blok gerekend
+const ZACHTER = -8.2;                                                        // zo ver mag hij naar achteren, net voor de televisies
 
 export function rupsBotten(bot, b) {
   const w = b.wortel;
@@ -282,15 +283,26 @@ export class Rups {
   voor(v) { return v.set(Math.sin(this.psi), 0, Math.cos(this.psi)); }
   kop(v) { const b = this.b.rKop; b.updateWorldMatrix(true, false); return v.setFromMatrixPosition(b.matrixWorld); }
   naarPunt(x, z) { return Math.atan2(x - this.p.x, z - this.p.z); }
-  rijdNaar(x, z) { this.doel = v1.set(x, 0, z).clone(); }
+  // Een doel mag nooit in een voet of een kast liggen: dan schuift het naar de dichtstbijzijnde vrije plek.
+  rijdNaar(x, z) {
+    if (this.ruim(x, z) < 0.3) {
+      let bx = x, bz = z, best = -9;
+      for (let i = 0; i < 12; i++) for (const af of [1.3, 2.6, 3.9]) {
+        const a = i / 12 * 6.283, px = x + Math.sin(a) * af, pz = z + Math.cos(a) * af, sc = Math.min(this.ruim(px, pz), 1.2) - af * 0.12;
+        if (sc > best) { best = sc; bx = px; bz = pz; }
+      }
+      x = bx; z = bz;
+    }
+    this.doel = v1.set(x, 0, z).clone();
+  }
   plekBij(doel, af, hoek) { const a = Math.atan2(doel.x - this.p.x, doel.z - this.p.z) + hoek; return [kl(doel.x - Math.sin(a) * af, -this.grens(), this.grens()), kl(doel.z - Math.cos(a) * af, -5.5, this.zmax)]; }
   grens() { return Math.min(13.5, Math.max(6, (this.R.ruimte?.loop(0) ?? 11) + 1.5)); }
 
   /* ---------- gedrag ---------- */
   // een rondje kriskras: langs een zijkant, tussen de poten door, achter de tv's langs en er weer uit
   maakRoute() {
-    const r = this.r, g = this.grens() * 0.86, A = -13.3, k = r() < 0.5 ? -1 : 1;
-    const l = [[k * g, 3 + r() * 3], [0, 4.4], [0, -3.6], [-k * g * 0.95, A], [k * g * 0.92, A], [k * 0.55 * g, 2 + r() * 3]];
+    const r = this.r, g = this.grens() * 0.86, A = -6.6, k = r() < 0.5 ? -1 : 1;
+    const l = [[k * g, 3 + r() * 3], [k * g * 0.6, A], [-k * g * 0.95, A], [-k * g * 0.7, 4 + r() * 2.5], [k * g * 0.92, A * 0.7], [k * 0.55 * g, 2 + r() * 3]];
     if (r() < 0.5) l.reverse();
     return l;
   }
@@ -308,12 +320,13 @@ export class Rups {
     if (naam === 'vlagvang') d.duur = 6 + r() * 3;
     if (naam === 'groot') d.duur = 6 + r() * 3;
     if (naam === 'kuil') { d.duur = 2; this.schok = 1; this.piep = 1; }
+    if (naam === 'poort') { d.duur = 17; d.o = 'heen'; d.s = this.p.z > VOET.z ? 1 : -1; }
     if (naam === 'beamer') d.duur = 1e5;
   }
   kies() {
     const R = this.R, r = this.r, l = [
       ['kruis', 4.2], ['rijd', 1.6], ['kijk', 1], ['toon', 1.6], ['volg', R.draadje ? 1.8 : 0], ['spot', R.maat?.fase === 'vrij' ? 2 : 0.3],
-      ['tv', 1.2], ['ruzie', 1.3], ['vlagvang', 1], ['groot', 1], ['kuil', 0.8],
+      ['tv', 1.2], ['ruzie', 1.3], ['vlagvang', 1], ['groot', 1], ['kuil', 0.8], ['poort', 0.9],
     ].filter(([n]) => n !== this.laatste);
     let som = l.reduce((a, q) => a + q[1], 0) * r();
     for (const [n, w] of l) if ((som -= w) <= 0) return this.begin(n);
@@ -410,6 +423,23 @@ export class Rups {
         if (t > 1.6) { bui[2] = 'tuur'; this.ogen[2].rol = 1; }
         klaar(); break;
       }
+      case 'poort': { // zet zich schrap en perst zich kaarsrecht tussen de twee voeten door
+        hoofd = null; wilV = 1;
+        if (d.o === 'heen') { // eerst recht voor de poort gaan staan
+          bui = ['tuur', 'blij', 'tuur'];
+          if (!this.doel) this.rijdNaar(0, d.s * 5.0);
+          if (Math.hypot(this.p.x, this.p.z - d.s * 5.0) < 0.8 || t > 9) { d.o = 'door'; this.doel = null; }
+        } else {
+          this.doel = null; this.wilPsi = (d.s > 0 ? Math.PI : 0) + kl(-this.p.x * 0.9, -0.4, 0.4);   // bijsturen zodat hij precies in het midden blijft
+          armL = GREEP.dek; armR = GREEP.dek;
+          const binnen = Math.abs(this.p.z - VOET.z) < 4.2;
+          if (binnen) { wilV = 0.62; this.p.x += -this.p.x * (1 - Math.exp(-dt * 2.4)); }   // voorzichtig en kaarsrecht tussen de voeten door
+          bui = binnen ? ['schrik', 'schrik', 'schrik'] : ['blij', 'blij', 'tuur'];
+          if (binnen && !d.g) { d.g = 1; R.mood?.('nieuwsgierig', 3); }
+          if (this.p.z * d.s < -4.8) { if (!d.f) { d.f = 1; R.mood?.('blij', 2.6); R.kop.pitch.v -= 7; } d.duur = Math.min(d.duur, t + 1.2); }
+        }
+        klaar(); break;
+      }
       case 'beamer': { // de voorstelling stuurt hem: opgetakeld worden, projecteren en weer landen
         const o = R.show?.rupsGedrag(d, dt); if (!o) { this.kies(); break; }
         bui = o.bui; hoofd = o.hoofd; aan = o.aan; armL = GREEP[o.armL] ?? GREEP.hang; armR = GREEP[o.armR] ?? GREEP.hang;
@@ -436,13 +466,17 @@ export class Rups {
 
   /* ---------- waar kan hij niet komen ---------- */
   // Ruimte op een plek: hoe ver hij nog van het dichtstbijzijnde obstakel vandaan is. Negatief betekent erin.
+  // Hoeveel de voeten opzij geduwd worden: zijn eigen halve maat erbij, en krap als hij er expres doorheen perst
+  voetMarge() { return this.doen.naam === 'poort' ? [0.7, 1.0] : [1.3, 1.55]; }
+  // Afstand van een blok tot een punt; negatief als het punt erin ligt.
+  blok(x, z, mx, mz, hb, hd) { const dx = Math.abs(x - mx) - hb, dz = Math.abs(z - mz) - hd; return dx > 0 || dz > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) : Math.max(dx, dz); }
+  // Ruimte op een plek: hoe ver hij nog van het dichtstbijzijnde obstakel vandaan is. Negatief betekent erin.
   ruim(x, z) {
-    let m = 9;
-    for (const t of [-1, 1]) m = Math.min(m, Math.hypot(x - t * VOET.x, z - VOET.z) - VOET.r);            // de twee voeten van de grote robot
-    for (const q of this.R.tvs.kast) { const hb = q.k.b * S * q.s / 2 + 1.15, hd = q.k.d * S * q.s / 2 + 0.9, dx = Math.abs(x - q.mid.x) - hb, dz = Math.abs(z - q.mid.z) - hd;
-      m = Math.min(m, dx > 0 || dz > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) : Math.max(dx, dz)); }  // afstand tot een kast, als blok gerekend
+    let m = 9; const [mx, mz] = this.voetMarge();
+    for (const t of [-1, 1]) m = Math.min(m, this.blok(x, z, t * VOET.x, VOET.z, VOET.bx + mx, VOET.bz + mz));  // de twee voeten van de grote robot
+    for (const q of this.R.tvs.kast) m = Math.min(m, this.blok(x, z, q.mid.x, q.mid.z, q.k.b * S * q.s / 2 + 1.15, q.k.d * S * q.s / 2 + 0.9));
     const Q = this.R.ruimte;
-    return Math.min(m, z + 13.6, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2) - z, Q ? Math.min(x - Q.klem(-99, z, 1.9), Q.klem(99, z, 1.9) - x) : this.grens() - Math.abs(x));
+    return Math.min(m, z - ZACHTER, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2) - z, Q ? Math.min(x - Q.klem(-99, z, 1.9), Q.klem(99, z, 1.9) - x) : this.grens() - Math.abs(x));
   }
   // Stuurt eromheen in plaats van ertegenaan te blijven duwen: van een waaier koersen wint de ruimste die
   // nog redelijk naar het doel wijst. Tussen de poten door blijft zo gewoon mogelijk, want daar is ruimte zat.
@@ -480,10 +514,14 @@ export class Rups {
     let dp = (this.wilPsi - this.psi + Math.PI * 3) % (Math.PI * 2) - Math.PI;
     const bocht = kl(dp * 4.4, -3.8, 3.8); this.psi += bocht * dt;
     const rem = 1 - 0.55 * Math.min(1, Math.abs(dp) / 1.25); // alleen een scherpe bocht remt hem af
-    const was = this.v; this.vWil = wil * 4.8 * rem; this.v += (this.vWil - this.v) * (1 - Math.exp(-dt * 5.4));
+    const was = this.v, krap = this.ruim(this.p.x, this.p.z);
+    this.vWil = wil * 4.8 * rem; if (krap < 0.5) this.vWil = Math.min(this.vWil, 1.2 + Math.max(0, krap) * 5);   // krap bij iets: rustig manoeuvreren in plaats van erdoorheen beuken
+    this.v += (this.vWil - this.v) * (1 - Math.exp(-dt * 5.4));
     this.p.addScaledVector(this.voor(v1), this.v * dt);
-    const Q = this.R.ruimte, px = this.p.x, pz = this.p.z; this.p.x = Q ? Q.klem(this.p.x, this.p.z, 1.9) : kl(this.p.x, -g, g); this.p.z = kl(this.p.z, -14, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2)); // blijft op elke schermmaat heel in beeld
-    for (const t of [-1, 1]) { const dx = this.p.x - t * VOET.x, dz = this.p.z - VOET.z, l = Math.hypot(dx, dz) || 1; if (l < VOET.r) { this.p.x += dx / l * (VOET.r - l); this.p.z += dz / l * (VOET.r - l); } } // om de poten heen; er precies tussendoor past hij wel
+    const Q = this.R.ruimte, px = this.p.x, pz = this.p.z; this.p.x = Q ? Q.klem(this.p.x, this.p.z, 1.9) : kl(this.p.x, -g, g); this.p.z = kl(this.p.z, ZACHTER, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2)); // blijft op elke schermmaat heel in beeld
+    { const [mx, mz] = this.voetMarge(), hb = VOET.bx + mx, hd = VOET.bz + mz;
+      for (const t of [-1, 1]) { const dx = this.p.x - t * VOET.x, dz = this.p.z - VOET.z;
+        if (Math.abs(dx) < hb && Math.abs(dz) < hd) { const ux = hb - Math.abs(dx), uz = hd - Math.abs(dz); if (ux < uz) this.p.x += (dx < 0 ? -1 : 1) * ux; else this.p.z += (dz < 0 ? -1 : 1) * uz; } } } // nooit met zijn bandjes over een voet
     for (const q of this.R.tvs.kast) { const hb = q.k.b * S * q.s / 2 + 1.15, hd = q.k.d * S * q.s / 2 + 0.9, dx = this.p.x - q.mid.x, dz = this.p.z - q.mid.z;
       if (Math.abs(dx) < hb && Math.abs(dz) < hd) { const ux = hb - Math.abs(dx), uz = hd - Math.abs(dz); if (ux < uz) this.p.x += (dx < 0 ? -1 : 1) * ux; else this.p.z += (dz < 0 ? -1 : 1) * uz; } } // niet dwars door een kast
     { const weg = Math.hypot(this.p.x - px, this.p.z - pz); if (weg > 1e-4) { this.v *= Math.max(0, 1 - weg / Math.max(1e-4, Math.abs(this.v) * dt) * 0.9); this.hangT = (this.hangT ?? 0) + dt * 2; } } // geduwd: vaart eruit, dan maalt hij niet tegen een voet aan

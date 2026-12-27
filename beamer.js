@@ -8,7 +8,7 @@ import { VLOER } from './kader.js';
 import { ROMPY } from './rups.js';
 import { Galerie } from './galerie.js';
 
-const V3 = THREE.Vector3, H = Math.PI / 2, S = 0.01;
+const V3 = THREE.Vector3, Q4 = THREE.Quaternion, H = Math.PI / 2, S = 0.01;
 const kl = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t;
 const glad = t => { t = kl(t, 0, 1); return t * t * (3 - 2 * t); };
 const B = new THREE.Matrix4().makeScale(S, S, S), z = (...a) => zet(B, ...a), pt = (x, y, q = 0) => new V3(x * S, y * S, q * S);
@@ -111,16 +111,23 @@ function bouwScherm(mat) {
 
 /* ---------- het parachutetje van het rupsje ---------- */
 function bouwParachute(mat) {
-  const groep = new THREE.Group(), v = new Verzamel(groep, mat), R = 270, HG = 190, Y = 210;   // koepel van ruim vijf eenheden breed
-  const prof = [[0, Y + HG]]; for (let i = 1; i <= 12; i++) { const a = i / 12 * H; prof.push([Math.sin(a) * R, Y + HG * Math.cos(a)]); }
-  prof.push([R * 0.98, Y - 26]);
-  v.voeg(draai(prof, 26, 1.4), 'lak', B, { tint: 3.4, rand: 'geen' });
-  for (let i = 0; i < 12; i++) { const a = i / 12 * 6.283; // naden tussen de banen
-    v.voeg(slang([pt(0, Y + HG - 4, 0), pt(Math.sin(a) * R * 0.66, Y + HG * 0.66, Math.cos(a) * R * 0.66), pt(Math.sin(a) * R * 0.99, Y - 18, Math.cos(a) * R * 0.99)], 3.4 * S, { rond: 5, dicht: 0.8 }), 'donker', null, { tint: 1.4, rand: 'geen' }); }
-  v.voeg(buis(44, 30, 14, 18, 1.5), 'donker', z(0, Y + HG - 2, 0, H), { tint: 1.2 });            // luchtgat bovenin
-  for (let i = 0; i < 8; i++) { const a = (i + 0.5) / 8 * 6.283, x = Math.sin(a) * R * 0.97, q = Math.cos(a) * R * 0.97;
-    v.voeg(slang([pt(x, Y - 24, q), pt(x * 0.55, Y * 0.46, q * 0.55), pt(0, 10, 0)], 2.8 * S, { rond: 5, dicht: 0.7 }), 'chroom', null, { tint: 0.95, rand: 'geen' }); }
-  v.voeg(cil(15, 20, 10, 1), 'staal', z(0, 4, 0), { tint: 0.9 });
+  const groep = new THREE.Group(), v = new Verzamel(groep, mat), R = 320, HG = 158, Y = 236, N = 12;   // koepel van ruim zes eenheden breed
+  // koepel: een afgeplatte bol met een luchtgat bovenin en een rand die iets naar binnen buigt
+  const prof = []; for (let i = 0; i <= 16; i++) { const a = 0.15 + i / 16 * (H - 0.15); prof.push([Math.sin(a) * R, Y + Math.cos(a) * HG]); }
+  prof.push([R * 0.99, Y - 40]);
+  v.voeg(draai(prof, 30, 1.2), 'doek', B, { tint: 1, rand: 'geen' });
+  v.voeg(buis(R * 0.158, R * 0.148, 10, 20, 1), 'donker', z(0, Y + HG * 0.985, 0, H), { tint: 1.3, rand: 'geen' });    // band om het luchtgat
+  for (let i = 0; i < N; i++) { // naden tussen de banen, van het luchtgat naar de rand
+    const a = i / N * 6.283, pts = [];
+    for (let j = 0; j <= 7; j++) { const b2 = 0.17 + j / 7 * (H - 0.17); pts.push(pt(Math.sin(a) * Math.sin(b2) * R * 1.005, Y + Math.cos(b2) * HG * 1.005, Math.cos(a) * Math.sin(b2) * R * 1.005)); }
+    pts.push(pt(Math.sin(a) * R * 0.995, Y - 38, Math.cos(a) * R * 0.995));
+    v.voeg(slang(pts, 3 * S, { rond: 4, dicht: 0.8 }), 'donker', null, { tint: 1.5, rand: 'geen' });
+  }
+  for (let i = 0; i < N; i++) { // lijnen van de rand naar de draagband boven het rupsje
+    const a = (i + 0.5) / N * 6.283, x = Math.sin(a) * R * 0.99, q = Math.cos(a) * R * 0.99;
+    v.voeg(slang([pt(x, Y - 36, q), pt(x * 0.62, Y * 0.52, q * 0.62), pt(x * 0.12, 42, q * 0.12), pt(0, 8, 0)], 2.4 * S, { rond: 4, dicht: 0.7 }), 'donker', null, { tint: 1.1, rand: 'geen' });
+  }
+  v.voeg(cil(17, 26, 10, 1), 'staal', z(0, 2, 0), { tint: 0.9 });
   v.klaar(); groep.visible = false; groep.scale.setScalar(0.001);
   // het pakje op zijn rug, dat zit er altijd op
   const pak = new THREE.Group(), vp = new Verzamel(pak, mat);
@@ -133,6 +140,7 @@ function bouwParachute(mat) {
 
 /* ---------- regie ---------- */
 const HINT = 'robot-beamer';
+const GRIJP = 3.0;                       // hoe ver de kast boven de vuist uitsteekt
 const FASE = { reik: 2.5, druk: 2.0, rol: 2.8, los: 1.1, haal: 7, til: 9, toon: Infinity, sluit: 1.3, val: 3.2, kijk: 14 };
 
 export class Show {
@@ -147,7 +155,7 @@ export class Show {
     this.doekP = new V3(15.5, 11, -4.2); this.doekN = new V3(0, 0, 1); this.doekB = 18; this.doekH = 10.13; this.doekRol = 0; this.doekK = 0;
     this.rupsDoel = new V3(4, 7, 5); this.hoog = 0; this.spartel = 0; this.chuteK = 0; this.chuteT = 0;
     this.galerie = null; this.zicht = { h: 20, m: 0, x: 0 }; this.licht = new THREE.PointLight(0xffffff, 0, 46, 1.5); R.wortel.add(this.licht);
-    this.straal = new THREE.Ray(); this.vlak = new THREE.Plane(); this.doos = new THREE.Box3();
+    this.straal = new THREE.Ray(); this.vlak = new THREE.Plane(); this.doos = new THREE.Box3(); this.doekUV = [0, 0];
     this.stel(R.ruimte);
   }
   get bezig() { return this.fase !== 'uit'; }
@@ -157,17 +165,17 @@ export class Show {
   /* ---------- plaats op het beeld ---------- */
   stel(Q) {
     if (!Q) return; this.Q = Q;
-    const dz = -4.2, rand = Q.rand(1, dz), vrij = rand - 5.4;
-    const br = kl(vrij * 0.82, 8.2, 14.5), hg = br * DOEK.h / DOEK.b;
-    const sx = Math.min(br / 2 + 5.6, rand - br / 2 - 0.5);
-    const top = Math.min(Q.top(dz) - 1.4, VLOER + 29.5);
+    const dz = -4.2, rand = Q.rand(1, dz), vrij = rand - 5;
+    const br = kl(vrij, 10.5, 19), hg = br * DOEK.h / DOEK.b;
+    const sx = Math.min(br / 2 + 5.4, rand - br / 2 - 0.4);
+    const staand = Q.hoog > Q.half * 2, top = Math.min(Q.top(dz) - 1.2, VLOER + (staand ? 34.5 : 31));   // staand: boven zijn hoofd, daar is de enige vrije ruimte
     this.doekB = br; this.doekH = hg; this.doekP.set(sx, top - hg / 2, dz); this.doekTop = top;
     const s = this.scherm.bot; s.position.set(sx, top, dz); s.scale.setScalar(br / (DOEK.b * S));
     // de bediening hangt binnen handbereik rechts van de robot, voor het doek langs
     const hz = 3.2, hx = Math.min(9.6, Q.rand(1, hz) - 2);
     this.hang.set(hx, VLOER + 22.6, hz); this.anker.set(hx, Math.min(Q.top(hz) + 1.2, VLOER + 34), hz);   // net buiten beeld, de kabel komt van het plafond
     // het rupsje hangt schuin voor het doek, met zijn lens erheen gedraaid
-    this.rupsDoel.set(Math.max(sx - br * 0.34, 9.4), top - hg - 4.2, 6);   // ruim onder het doek en naast de arm van de robot
+    this.rupsDoel.set(Math.max(sx - br * 0.36, 9.6), top - hg - 3.4, 6);   // ruim onder het doek en naast de arm van de robot
   }
   // kader voor de camera: doek en beamer samen in beeld, met een stuk van de robot erbij
   kader(T) {
@@ -175,11 +183,18 @@ export class Show {
     const klem = (x0, x1, y0, y1) => ({ h: Math.min(Math.max(y1 - y0, (x1 - x0) * h / w) * 1.06, Q.hoog), m: (y0 + y1) / 2, x: (x0 + x1) / 2 });
     if (this.fase === 'reik' || this.fase === 'druk')                          // eerst dichterbij: de robot pakt de bediening
       return klem(staand ? -5.5 : -7, this.hang.x + (staand ? 3 : 4.5), VLOER + 9, Math.min(this.doekTop + 1, VLOER + 27));
-    if (this.fase === 'val' || this.fase === 'kijk')                           // bij de val zakt het kader mee naar de vloer
-      return klem(Math.min(r.x - 9, staand ? 0 : -2.5), r.x + 6, VLOER + 0.4, Math.max(r.y + 5, VLOER + 20));
-    // staand scherm heeft weinig breedte: dan telt het doek zwaarder dan de hele robot
-    return klem(staand ? Math.min(r.x - 3, -2.5) : Math.min(r.x - 4, -6.5), Math.max(p.x + br / 2 + 1, r.x + 2.5),
-      staand ? Math.min(r.y - 4, p.y - this.doekH / 2 - 1.5) : Math.min(r.y - 5.5, VLOER + 6), this.doekTop + 1.4);
+    if (this.fase === 'val' || this.fase === 'kijk') {                        // bij de val zakt het kader mee omlaag, tot hij groot op de vloer ligt
+      const ry = VLOER + ROMPY + this.R.rups.hoog;
+      return klem(Math.min(r.x - (staand ? 5.5 : 7.5), staand ? 1 : -1), r.x + (staand ? 4 : 5.5), VLOER + 0.4, Math.max(ry + 6, VLOER + 11));
+    }
+    if (this.fase === 'haal' || this.fase === 'til') {                        // het hele takelwerk in beeld, van de vloer tot zijn plek
+      const ry = VLOER + ROMPY + this.R.rups.hoog;
+      return klem(Math.min(r.x - (staand ? 5 : 8), staand ? 0 : -4), r.x + (staand ? 4.5 : 7), VLOER + 0.4, Math.max(r.y + 4.5, ry + 4.5));
+    }
+    // staand scherm heeft weinig breedte: dan vult het doek het kader en zie je alleen zijn kop er nog onder
+    if (staand) return klem(Math.min(r.x - 1.5, p.x - br / 2 - 0.5), Math.max(p.x + br / 2 + 0.5, r.x + 1.5),
+      Math.min(r.y - 3, p.y - this.doekH / 2 - 1), this.doekTop + 1);
+    return klem(Math.min(r.x - 4, -5), Math.max(p.x + br / 2 + 1, r.x + 2.5), Math.min(r.y - 5, VLOER + 9), this.doekTop + 1.4);
   }
 
   /* ---------- bezoeker ---------- */
@@ -195,7 +210,10 @@ export class Show {
     }
     if (this.fase === 'toon' && this.doekRol > 0.9) {
       this.vlak.setFromNormalAndCoplanarPoint(this.doekN, this.doekP);
-      if (straal.intersectPlane(this.vlak, v2) && Math.abs(v2.x - this.doekP.x) < this.doekB / 2 && Math.abs(v2.y - this.doekP.y) < this.doekH / 2) return 'doek';
+      if (straal.intersectPlane(this.vlak, v2)) {
+        const u = (v2.x - this.doekP.x) / this.doekB + 0.5, w = 0.5 - (v2.y - this.doekP.y) / this.doekH;   // 0 tot 1 over het hele doek, w van boven
+        if (u > 0 && u < 1 && w > DOEK.band && w < 1) { this.doekUV = [u, (w - DOEK.band) / (1 - DOEK.band)]; return 'doek'; }
+      }
     }
     return null;
   }
@@ -267,6 +285,7 @@ export class Show {
     const R = this.R, t = this.ft, f = this.fase;
     if (f === 'uit') { this.pulse = 0.35 + 0.3 * Math.sin(this.t * 1.7) * (R.kalm ? 0.2 : 1); this.inHand = 0; this.opWil = 0; return; }
     this.pulse += ((this.gedrukt ? 1 : 0.55) - this.pulse) * (1 - Math.exp(-dt * 4));
+    if (this.stuurt && R.rups.doen.naam !== 'beamer') R.rups.begin('beamer');   // laat hem nooit in de lucht hangen als iets anders zijn beurt overneemt
     switch (f) {
       case 'reik': { // hij strekt zijn rechterarm naar de bediening en pakt hem
         if (this.keer('a', 0)) { R.doe('knopreik', 9); R.mood('nieuwsgierig', 3.5); }
@@ -301,7 +320,6 @@ export class Show {
         break;
       }
       case 'til': { if (t > FASE.til + 8) this.naar('toon'); break; }
-      // let op: 'toon' zet de bediening pas aan, zodat de knoppen niet tijdens het optakelen al in beeld staan
       case 'toon': { this.doekK = 1; if (this.keer('ui', 0.2)) this.galerie?.klaar(); break; }
       case 'sluit': {
         this.doekK = Math.max(0, 1 - t / 1.0);
@@ -328,24 +346,33 @@ export class Show {
     const R = this.R, b = this.bed, kalm = R.kalm ? 0.3 : 1;
     this.hangNu ??= this.hang.clone();
     this.op += (this.opWil - this.op) * (1 - Math.exp(-dt * (this.opWil ? 1.1 : 1.6)));
-    const h = this.inHand > 0.001 ? this.handPlek(v1) : v1.copy(this.hang).lerp(v2.copy(this.anker).addScaledVector(v3.copy(this.anker).sub(this.hang), 0.55), glad(this.op));
-    const p = this.hangNu;
-    p.lerp(h, 1 - Math.exp(-dt * (this.inHand > 0.5 ? 14 : 6)));
     // slinger: de kast hangt aan de kabel en zwaait na
     for (const as of ['x', 'z']) { const q = this.zwaai[as]; q.v += (-q.x * 26 - q.v * 2.6) * dt; q.x += q.v * dt; }
     this.zwaai.x.v += Math.sin(this.t * 0.37) * dt * 0.22 * kalm; this.zwaai.z.v += Math.sin(this.t * 0.29 + 2) * dt * 0.16 * kalm;
+    // hangend: onder de kabel, met naslinger. In de hand: vast in de vuist, met de knoppen naar de bezoeker.
+    const hang = v1.copy(this.hang).lerp(v2.copy(this.anker).addScaledVector(v3.copy(this.anker).sub(this.hang), 1.1), glad(this.op));
+    const hq = (this.qHang ??= new Q4()).setFromEuler(e1.set(this.zwaai.z.x, 0, -this.zwaai.x.x, 'YXZ'));
+    const g = glad(this.inHand);
+    if (g > 0.001) { this.vuist(v2, this.qVuist ??= new Q4()); hang.lerp(v2, g); hq.slerp(this.qVuist, g); }
+    const p = this.hangNu;
+    p.lerp(hang, 1 - Math.exp(-dt * (this.inHand > 0.5 ? 16 : 6)));
+    (this.qNu ??= hq.clone()).slerp(hq, 1 - Math.exp(-dt * (this.inHand > 0.5 ? 16 : 7)));
     const a = this.anker, lang = Math.max(0.4, a.distanceTo(p));
-    b.bot.position.copy(p);
-    b.bot.quaternion.setFromEuler(e1.set(this.zwaai.z.x + this.inHand * 0.5, this.inHand * -0.6, -this.zwaai.x.x - this.inHand * 0.34, 'YXZ'));
+    b.bot.position.copy(p); b.bot.quaternion.copy(this.qNu);
     b.kabel.position.copy(a); v2.copy(p).sub(a).divideScalar(lang);
     b.kabel.quaternion.setFromUnitVectors(v3.set(0, -1, 0), v2); b.kabel.scale.set(1, lang, 1);
     b.gloed.material.uniforms.uK.value = (this.bezig ? this.pulse : this.pulse * (R.kalm ? 0.6 : 1)) * (1 - (this.knopIn ?? 0) * 0.4);
   }
-  // plek van de bediening als de robot hem vasthoudt: onder zijn rechtervuist
-  handPlek(uit) {
+  // Plek en stand in de vuist. De kast blijft rechtop hangen, zoals een bediening aan zijn kabel doet;
+  // de vuist pakt hem halverwege vast en de knoppen draaien naar de bezoeker toe.
+  vuist(uit, q) {
     const h = this.R.botten.handR; h.updateWorldMatrix(true, false);
-    uit.set(0, -0.55, 0.45).applyMatrix4(h.matrixWorld);
-    return uit.lerpVectors(this.hang, uit, glad(this.inHand));
+    const op = v3.set(0.05 + this.zwaai.x.x * 0.3, 1, 0.2 + this.zwaai.z.x * 0.3).normalize();
+    const voor = (this._v ??= new V3()).set(0.1, 0, 1).normalize();
+    voor.addScaledVector(op, -voor.dot(op)).normalize();
+    q.setFromRotationMatrix(m1.makeBasis((this._z ??= new V3()).crossVectors(op, voor), op, voor));
+    uit.set(-0.02, -2.1, 0.3).applyMatrix4(h.matrixWorld).addScaledVector(op, GRIJP);
+    return uit;
   }
 
   /* ---------- het doek ---------- */
@@ -376,8 +403,8 @@ export class Show {
     g.position.set(0, 1.55, -0.7).applyMatrix4(R.botten.rRomp.matrixWorld);
     const w = (u.hoog > 0.05 ? 1 : 0.25) * (R.kalm ? 0.3 : 1);
     g.quaternion.setFromEuler(e1.set(Math.sin(this.chuteT * 1.7) * 0.16 * w, Math.sin(this.chuteT * 0.8) * 0.4, Math.cos(this.chuteT * 1.45) * 0.18 * w, 'YXZ'));
-    const k = this.chuteK;
-    g.scale.set(k, k * (0.45 + 0.55 * glad(k * 1.4)), k);        // eerst een slap zakje, dan een bol scherm
+    const k = this.chuteK, br = Math.pow(k, 1.9) * 0.94 + 0.06;   // eerst een sliert die uitwaait, dan een bolle koepel
+    g.scale.set(br, 0.3 + 0.7 * k, br);
   }
   pak() { return this.chute.pak; }
 

@@ -120,10 +120,10 @@ export class Tvs {
   draai(q, dt) { const o = q.loop, u = q.u; if (u.uVeeg.value < 1) u.uVeeg.value = Math.min(1, u.uVeeg.value + dt / 1.8); if (q.stoor) return; if (o.straks !== undefined) { if (q.ruis < 0.62) { o.y = o.straks; o.straks = undefined; o.glij = 1; q.soort = q.soort > 90 || q.soort < 10 ? 10 : q.soort + 1; this.strook(q); } return; } if (o.glij < 1) { o.glij = Math.min(1, o.glij + dt / o.duur); o.y = o.van + (o.l[o.i][0] - o.van) * glad(o.glij); this.strook(q); return; } if ((o.t += dt) > o.l[o.i][1]) this.volgende(q); }
   // kies de opstelling die past bij de ruimte naast de robot. Op brede schermen staat een deel rechts van hem.
   stel(Q) {
-    const z = Q.half > 13.4 ? -9 : -10, links = Q.x(z) - Q.mid, rechts = Q.x(z) + Q.mid, arm = 10.6, vrij = links - arm; let n, s, x, xr = null;
-    if (vrij >= 13.5 && rechts - arm >= STAND.breed.br * 0.6 + 0.9) { n = 'breed'; s = kl((vrij + 1.6) / STAND.breed.b, 0.58, 0.93); x = Math.max(-(arm - 0.6) - STAND.breed.b * s * 0.5, -links + 0.9 + STAND.breed.b * s * 0.5); xr = Math.min(rechts - 0.9 - STAND.breed.br * s * 0.5, arm - 0.2 + STAND.breed.br * s * 0.5); }
-    else if (vrij >= 5.5) { n = 'twee'; s = kl((vrij + 3) / STAND.twee.b, 0.58, 0.86); x = -links + 0.5 + STAND.twee.b * s / 2; }
-    else { n = 'toren'; s = kl((Q.top(z) - VLOER - 3) / 36.5, 0.7, 0.93); x = -links + 0.45 + STAND.toren.b * s / 2; }
+    const z = Q.half > 13.4 ? -14.5 : -15.5, links = Q.x(z) - Q.mid, rechts = Q.x(z) + Q.mid, arm = 11.4, vrij = links - arm; let n, s, x, xr = null;   // ver naar achteren, zo blijft het rond de robot ruim
+    if (vrij >= 13.5 && rechts - arm >= STAND.breed.br * 0.6 + 0.9) { n = 'breed'; s = kl((vrij + 1.6) / STAND.breed.b, 0.58, 1.02); x = Math.max(-(arm - 0.6) - STAND.breed.b * s * 0.5, -links + 0.9 + STAND.breed.b * s * 0.5); xr = Math.min(rechts - 0.9 - STAND.breed.br * s * 0.5, arm - 0.2 + STAND.breed.br * s * 0.5); }
+    else if (vrij >= 5.5) { n = 'twee'; s = kl((vrij + 3) / STAND.twee.b, 0.58, 0.95); x = -links + 0.5 + STAND.twee.b * s / 2; }
+    else { n = 'toren'; s = kl((Q.top(z) - VLOER - 3) / 36.5, 0.7, 1.0); x = -links + 0.45 + STAND.toren.b * s / 2; }
     this.naam = n; this.schaal = s; this.basis.set(x, VLOER, z); this.tweezijdig = xr !== null;
     const G = [n === 'breed' ? 0.16 : n === 'twee' ? 0.14 : 0.1, -0.13], BX = [x, xr ?? x];
     this.kast.forEach((o, i) => {

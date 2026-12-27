@@ -66,18 +66,28 @@ export class Toneel {
     d.style.touchAction = 'none'; const c = this.camera, doe = (n, ...x) => { try { return this.robot?.[n](...x); } catch (e) { console.error(e); } };
     const los = e => {
       if (vast) doe('laat'); else if (begin && e.type === 'pointerup' && begin.weg < 8 && performance.now() - begin.t < 450) this.tik(...this.ndc(e), doe);
-      vinger.delete(e.pointerId); knijp = 0; vast = false; begin = null; d.style.cursor = '';
+      if (this.sleep && begin && e.type === 'pointerup' && begin.weg < 8 && this.opShow(...this.ndc(e)) === 'doek') this.robot.show.galerie?.tik(...this.robot.show.doekUV);
+      vinger.delete(e.pointerId); knijp = 0; vast = false; begin = null; this.sleep = false; d.style.cursor = '';
     };
     d.addEventListener('pointerdown', e => {
       vinger.set(e.pointerId, [e.clientX, e.clientY]); try { d.setPointerCapture(e.pointerId); } catch {}
       if (vinger.size > 1) { if (vast) doe('laat'); vast = false; begin = null; return; }
-      begin = { weg: 0, t: performance.now() }; doe('wijs', ...this.ndc(e), c);
+      begin = { weg: 0, t: performance.now() };
+      this.sleep = !!this.robot?.show?.bezig && !this.robot.show.galerie?.inMenu && this.opShow(...this.ndc(e)) === 'doek';   // over het doek slepen rolt de pagina
+      if (this.sleep) { d.style.cursor = 'grabbing'; return; }
+      doe('wijs', ...this.ndc(e), c);
       vast = !!doe('pak', ...this.ndc(e), c, (e.pointerType === 'touch' ? 22 : 12) / this.maat[1] * 2); if (vast) d.style.cursor = 'grabbing';
     });
     d.addEventListener('pointermove', e => {
       const [mx, my] = this.ndc(e); if (!vast) Object.assign(this.sluip, { wx: mx, wy: my, t: 0 });
-      doe('wijs', ...this.ndc(e), c); const o = vinger.get(e.pointerId); if (!o) { if (e.pointerType === 'mouse') d.style.cursor = this.opShow(mx, my) || this.opTv(mx, my) >= 0 ? 'pointer' : ''; return; }
+      doe('wijs', ...this.ndc(e), c); const o = vinger.get(e.pointerId);
+      if (!o) {
+        const S = this.robot?.show, w = S ? this.opShow(mx, my) : null, vak = S?.galerie?.wijs(w === 'doek' ? S.doekUV[0] : null, w === 'doek' ? S.doekUV[1] : 0);
+        if (e.pointerType === 'mouse') d.style.cursor = w === 'knop' || vak || (!S?.bezig && this.opTv(mx, my) >= 0) ? 'pointer' : w === 'doek' ? 'grab' : '';
+        return;
+      }
       if (begin) begin.weg += Math.hypot(e.clientX - o[0], e.clientY - o[1]);
+      if (this.sleep && vinger.size === 1) { this.robot.show.galerie?.rol((o[1] - e.clientY) / this.maat[1] * 1.7); vinger.set(e.pointerId, [e.clientX, e.clientY]); return; }
       if (this.kijk.nr !== -1 && vinger.size === 1) { vinger.set(e.pointerId, [e.clientX, e.clientY]); return; }
       if (vinger.size === 1 && !vast && (!begin || begin.weg >= 8)) {
         b.dy -= (e.clientX - o[0]) * 0.006; b.dp = Math.max(-0.25, Math.min(0.5, b.dp + (e.clientY - o[1]) * 0.004));
@@ -86,7 +96,7 @@ export class Toneel {
       if (vinger.size === 2) { const [p, q] = [...vinger.values()], l = Math.hypot(p[0] - q[0], p[1] - q[1]); if (knijp) { this.zoom(l / knijp); } knijp = l; }
     });
     d.addEventListener('pointerup', los); d.addEventListener('pointercancel', los);
-    d.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
+    d.addEventListener('wheel', e => { e.preventDefault(); const S = this.robot?.show; if (S?.bezig && !S.galerie?.inMenu && this.opShow(...this.ndc(e)) === 'doek') { S.galerie.wakker(); S.galerie.rol(e.deltaY / 900); return; } this.zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
     d.addEventListener('dblclick', () => { if (this.kijk.nr === -1) this.recht(); }); window.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const S = this.robot?.show; if (S?.bezig) { if (!S.galerie?.aan) S.sluit(); } else this.bekijk(-1); });
     d.addEventListener('webglcontextlost', e => { e.preventDefault(); });
     d.addEventListener('webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; });
@@ -99,7 +109,7 @@ export class Toneel {
   tik(x, y, doe) {
     const S = this.robot?.show, w = this.opShow(x, y);
     if (w === 'knop') { if (S.start()) this.bekijk('show'); return; }
-    if (w === 'doek') { S.galerie?.schermvullend(!S.galerie.vol); return; }
+    if (w === 'doek') { S.galerie?.tik(...S.doekUV); return; }
     if (S?.bezig) { S.galerie?.wakker(); return; }                // tijdens de voorstelling haalt een tik alleen de knoppen terug
     const i = this.opTv(x, y); if (i >= 0) return this.bekijk(i === this.kijk.nr ? -1 : i);
     if (this.kijk.nr !== -1) { this.bekijk(-1); return; }

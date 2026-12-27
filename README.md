@@ -27,12 +27,18 @@ toneel.robot.tvs.zet(0, null);
 ## De beamervoorstelling
 
 Tik op de kraanbediening die rechts van de robot hangt. De grote robot pakt hem en drukt op de knop, het
-beamerscherm rolt van boven uit, het vliegende maatje takelt het rupsje ervoor en dat projecteert het
-portfolio. `galerie.js` bepaalt de volgorde (`ORDE`), hoe lang een pagina erover doet (`LOOP`) en na hoeveel
-stilte de autoplay doorgaat (`STIL`). De beelden zijn dezelfde stroken als op de televisies.
+beamerscherm rolt van boven uit en het vliegende maatje takelt het rupsje ervoor, dat het portfolio
+projecteert.
 
-Met de pijltjes, de bolletjes of een veeg blader je er zelf doorheen; `F` zet het beeld schermvullend en
-`Escape` of het kruisje zet de beamer weer uit.
+Op het doek verschijnt eerst een overzicht met alle zes de projecten; tik er een aan om hem te bekijken.
+Daarna sleep of scroll je over het doek om door de pagina te gaan, `‹ ›` springt naar een andere site,
+het kruisje met de pijlen zet hem schermvullend en de pijl naar buiten opent de echte website. `Overzicht`
+brengt je terug. Op een smal scherm staat het overzicht ook als lijst onder in beeld, want geprojecteerd
+is het daar te klein om te lezen.
+
+Toetsen: `←` `→` andere site, `↑` `↓` scrollen, `F` schermvullend, `Escape` een stap terug.
+`galerie.js` bepaalt de volgorde (`ORDE`) en tekent het overzicht; de beelden zijn dezelfde stroken als
+op de televisies.
 
 ## Live zetten
 

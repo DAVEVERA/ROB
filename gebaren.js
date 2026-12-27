@@ -32,7 +32,8 @@ export const VINGERS = {
   vuist: { b: [0.85, 0.95, 0.95, 0.95, 0.95], spreid: 0 },
   plat: { b: [0.05, 0.06, 0.06, 0.08, 0.1], spreid: 0.8 },
   schaal: { b: [0.1, 0.16, 0.18, 0.2, 0.24], spreid: 0.6 },
-  duim: { b: [0, 0.92, 0.95, 0.95, 0.95], spreid: 0 },   // vuist met de duim eruit, om een knop in te drukken
+  greep: { b: [0.46, 0.6, 0.63, 0.66, 0.7], spreid: 0.12 },   // vingers om een kast van anderhalve eenheid breed
+  duim: { b: [0.04, 0.6, 0.63, 0.66, 0.7], spreid: 0.1 },     // dezelfde greep, maar met de duim gestrekt om te drukken
 };
 // Gebaren als data, per arm. pols: [buiten, y, z] in beeldpunten vanaf het midden. elleboog: richting waar hij heen wijst.
 // vingers en palm: richtingen [buiten, omhoog, voren]. beweeg: golf op de pols of de hand [as, maat, snelheid, fase].
@@ -49,7 +50,7 @@ export const GEBAAR = {
   landen: { R: { pols: [735, 1545, 400], elleboog: [0.5, -0.8, -0.4], vingers: [0.45, 0.12, 0.9], palm: [-0.05, 1, 0], vorm: 'plat' }, kop: [0, 4, 0] }, // open hand voor het maatje
   // kraanbediening: reiken, vasthouden en met de linkerwijsvinger indrukken
   knopreik: { R: { naar: 0.97, elleboog: [0.8, -0.5, -0.05], palm: [-0.15, -0.3, 0.94], vorm: 'open' }, kop: [0, -4, 5], stem: 'nieuwsgierig' },
-  knopvast: { R: { pols: [470, 1000, 540], elleboog: [0.58, -0.74, -0.3], vingers: [0.1, 0.4, 0.91], palm: [-0.35, 0.25, 0.9], vorm: 'vuist' }, kop: [0, 10, -4] },
-  knopdruk: { R: { pols: [470, 1000, 540], elleboog: [0.58, -0.74, -0.3], vingers: [0.1, 0.4, 0.91], palm: [-0.35, 0.25, 0.9], vorm: 'duim', beweeg: [['y', 15, 2.4, 0]] }, kop: [0, 13, -2], stem: 'nieuwsgierig' },
+  knopvast: { R: { pols: [500, 1160, 560], elleboog: [0.58, -0.74, -0.3], vingers: [0.1, 0.4, 0.91], palm: [-0.35, 0.25, 0.9], vorm: 'greep' }, kop: [0, 10, -4] },
+  knopdruk: { R: { pols: [500, 1160, 560], elleboog: [0.58, -0.74, -0.3], vingers: [0.1, 0.4, 0.91], palm: [-0.35, 0.25, 0.9], vorm: 'duim', beweeg: [['y', 15, 2.4, 0]] }, kop: [0, 13, -2], stem: 'nieuwsgierig' },
   juichen: { ...beide({ pols: [1010, 640, 60], elleboog: [1, -0.4, 0], vingers: [0.25, 1, 0], palm: [-0.4, 0, 1], vorm: 'vuist', beweeg: [['y', 46, 9, 0]] }), stem: 'blij', kop: [0, -8, 0] },
 };
