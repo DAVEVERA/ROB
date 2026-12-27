@@ -52,11 +52,11 @@ export function bouwTvs(v) {
   });
 }
 
-/* ---------- opstellingen: [x, y, z, draai, schaal] per kast, x naar rechts is richting robot ---------- */
+/* ---------- opstellingen: [x, y, z, draai, schaal, leun, kant] per kast. kant 0 is links van de robot, 1 is rechts ---------- */
 const op = (...l) => l.reduce((y, i) => y + KASTEN[i].h * S, 0);
 const STAND = {
-  breed: { b: 25.6, kast: [[-1.1, 0, 0, 0.02, 1], [-1.4, op(0), -0.1, 0.10, 1], [-0.6, op(0, 1), 0.1, -0.12, 1], [-9.95, 0, 0.9, 0.16, 1], [-9.65, op(3), 0.7, 0.3, 1], [7.5, 0, 0.7, -0.2, 1]] },
-  twee: { b: 17, kast: [[3.9, 0, 0, -0.03, 0.94], [3.7, op(0) * 0.94, 0, 0.1, 1], [-4.3, op(3, 5), 0.6, 0.2, 1], [-4.5, 0, 0.9, 0.12, 1], [4.1, op(0) * 0.94 + op(1), 0, -0.1, 1], [-4.2, op(3), 0.7, 0.3, 1]] },
+  breed: { b: 17.1, br: 8.88, kast: [[-3.75, 0, 0, 0.02, 1], [-1.95, op(0), -0.15, 0.14, 1], [-3.55, op(0, 1), 0.1, -0.13, 1], [-0.44, 0, 0, 0, 1, 0, 1], [1.09, op(3), 0.3, -0.12, 1, 0, 1], [5.05, 0, 0.9, -0.2, 1, 0.085]] },
+  twee: { b: 17.6, kast: [[3.9, 0, 0, -0.03, 0.94], [2.4, op(0) * 0.94, 0, 0.14, 1], [-4.3, op(3, 5), 0.6, 0.2, 1], [-4.5, 0, 0.9, 0.12, 1], [4.1, op(0) * 0.94 + op(1), 0, -0.1, 1], [-4.2, op(3), 0.7, 0.3, 1]] },
   toren: { b: 7.6, kast: [[0, 0, 0, 0.05, 0.79], [-0.15, op(0) * 0.79 + op(3) * 0.92 + op(5), 0.1, 0.2, 0.96], [0.1, op(0) * 0.79 + op(3) * 0.92 + op(5) + op(1) * 0.96 + op(4) * 1.04, 0, 0.12, 1.02], [0.2, op(0) * 0.79, 0.2, 0.02, 0.92], [0.2, op(0) * 0.79 + op(3) * 0.92 + op(5) + op(1) * 0.96, 0, -0.04, 1.04], [-0.1, op(0) * 0.79 + op(3) * 0.92, 0, 0.14, 1]] },
 };
 const ZACHT = 'varying vec2 vU; varying vec3 vN, vW; void main(){ vU = uv; vN = mat3(modelMatrix) * normal; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }';
@@ -99,8 +99,9 @@ export class Tvs {
       return { i, k, bot, m, u, soort: u.uSoort.value, volgt: 6 + r() * 14, ruis: 0, mid: new V3(), uit: new V3(), dichtbij: 0 };
     });
     // vlek op de vloer en gloed van de schermen
-    this.vlek = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 v; void main(){ vec2 e = max(abs(v) - vec2(0.62, 0.42), 0.0) / vec2(0.38, 0.58); float a = max(0.0, 1.0 - length(e)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.62 * a * a); }' })); this.vlek.rotation.x = -H; this.vlek.renderOrder = 1; R.wortel.add(this.vlek);
-    this.lamp = new THREE.PointLight(0xffffff, 0, 26, 1.6); R.wortel.add(this.lamp);
+    const vm = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, vertexShader: 'varying vec2 v; void main(){ v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 v; void main(){ vec2 e = max(abs(v) - vec2(0.62, 0.42), 0.0) / vec2(0.38, 0.58); float a = max(0.0, 1.0 - length(e)); gl_FragColor = vec4(0.0, 0.0, 0.0, 0.62 * a * a); }' });
+    this.vlekken = [0, 1].map(j => { const m = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), vm); m.rotation.x = -H; m.renderOrder = 1; m.visible = !j; R.wortel.add(m); return m; }); this.vlek = this.vlekken[0];
+    this.lampen = [0, 1].map(() => { const l = new THREE.PointLight(0xffffff, 0, 26, 1.6); R.wortel.add(l); return l; }); this.lamp = this.lampen[0]; this.lichtL = this.lichtR = 0.5; this.tweezijdig = false;
   }
   schild() { // MNRV beeldmerk als textuur voor het zwevende logo
     if (typeof document === 'undefined') return null; const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'); let a = 1e9, b = -1e9, d = 1e9, e = -1e9; const l = [MERK.buiten, MERK.binnen, ...MERK.letters.flatMap(q => [q.vorm, ...(q.gaten ?? [])])]; for (const q of l) for (const [px, py] of q) { a = Math.min(a, px); b = Math.max(b, px); d = Math.min(d, py); e = Math.max(e, py); }
@@ -117,27 +118,41 @@ export class Tvs {
   strook(q) { const { h, y } = q.loop, f = q.u.uPas.value.y; q.u.uWeg.value = (1 - f) / 2 - Math.min(y / h, 1 - f); }
   volgende(q, zap = false) { const o = q.loop, u = q.u; o.i = (o.i + 1) % o.l.length; const [y, , hoe] = o.l[o.i]; o.t = 0; if (zap || hoe === 'zap' || !o.i) { q.ruis = 1; o.straks = y; } else if (hoe === 'rol') { u.uOud.value = u.uWeg.value; u.uVeeg.value = 0; o.y = y; this.strook(q); q.soort++; } else { o.van = o.y; o.glij = 0; o.duur = 0.8 + Math.abs(y - o.y) / 900; } }
   draai(q, dt) { const o = q.loop, u = q.u; if (u.uVeeg.value < 1) u.uVeeg.value = Math.min(1, u.uVeeg.value + dt / 1.8); if (q.stoor) return; if (o.straks !== undefined) { if (q.ruis < 0.62) { o.y = o.straks; o.straks = undefined; o.glij = 1; q.soort = q.soort > 90 || q.soort < 10 ? 10 : q.soort + 1; this.strook(q); } return; } if (o.glij < 1) { o.glij = Math.min(1, o.glij + dt / o.duur); o.y = o.van + (o.l[o.i][0] - o.van) * glad(o.glij); this.strook(q); return; } if ((o.t += dt) > o.l[o.i][1]) this.volgende(q); }
-  // kies de opstelling die past bij de ruimte links van de robot
+  // kies de opstelling die past bij de ruimte naast de robot. Op brede schermen staat een deel rechts van hem.
   stel(Q) {
-    const z = Q.half > 13.4 ? -9 : -10, links = Q.x(z) - Q.mid, arm = 10.6, vrij = links - arm; let n, s, x;
-    if (vrij >= 13.5) { n = 'breed'; s = kl((vrij + 1.6) / STAND.breed.b, 0.58, 0.93); x = Math.max(-(arm - 0.6) - STAND.breed.b * s * 0.46, -links + 0.9 + STAND.breed.b * s * 0.54); }
+    const z = Q.half > 13.4 ? -9 : -10, links = Q.x(z) - Q.mid, rechts = Q.x(z) + Q.mid, arm = 10.6, vrij = links - arm; let n, s, x, xr = null;
+    if (vrij >= 13.5 && rechts - arm >= STAND.breed.br * 0.6 + 0.9) { n = 'breed'; s = kl((vrij + 1.6) / STAND.breed.b, 0.58, 0.93); x = Math.max(-(arm - 0.6) - STAND.breed.b * s * 0.5, -links + 0.9 + STAND.breed.b * s * 0.5); xr = Math.min(rechts - 0.9 - STAND.breed.br * s * 0.5, arm - 0.2 + STAND.breed.br * s * 0.5); }
     else if (vrij >= 5.5) { n = 'twee'; s = kl((vrij + 3) / STAND.twee.b, 0.58, 0.86); x = -links + 0.5 + STAND.twee.b * s / 2; }
     else { n = 'toren'; s = kl((Q.top(z) - VLOER - 3) / 36.5, 0.7, 0.93); x = -links + 0.45 + STAND.toren.b * s / 2; }
-    this.naam = n; this.schaal = s; this.basis.set(x, VLOER, z); const g = n === 'breed' ? 0.16 : n === 'twee' ? 0.14 : 0.1, c = Math.cos(g), q = Math.sin(g); this.kast.forEach((o, i) => { const [a, y, e, d, m] = STAND[n].kast[i]; o.s = s * m; o.bot.position.set(x + (a * c + e * q) * s, VLOER + y * s, z + (-a * q + e * c) * s); o.bot.rotation.set(0, g + d, 0); o.bot.scale.setScalar(o.s); o.bot.updateMatrixWorld(true); o.m.getWorldPosition(o.mid); o.uit.set(0, 0, 1).transformDirection(o.m.matrixWorld); o.onder = y === 0; });
-    this.links = x - STAND[n].b * s / 2 - 1; this.rechts = x + STAND[n].b * s / 2; const B = STAND[n].b * s; this.vlek.position.set(x + 0.2, VLOER + 0.011, z + 0.5 * s); this.vlek.scale.set(B * 1.26, 10.5 * s, 1); this.lamp.position.set(x + B * 0.08, VLOER + (n === 'toren' ? 13 : 7.5) * s, z + 7.4 * s);
+    this.naam = n; this.schaal = s; this.basis.set(x, VLOER, z); this.tweezijdig = xr !== null;
+    const G = [n === 'breed' ? 0.16 : n === 'twee' ? 0.14 : 0.1, -0.13], BX = [x, xr ?? x];
+    this.kast.forEach((o, i) => {
+      const [a, y, e, d, m, leun = 0, kant = 0] = STAND[n].kast[i], g = G[kant], c = Math.cos(g), q = Math.sin(g); o.s = s * m; o.kant = kant;
+      const pv = leun ? -Math.sign(leun) * o.k.b * S * o.s / 2 : 0, ax = a * s + pv * (1 - Math.cos(leun)), az = e * s; // leunend draait hij om één onderrand, zo blijft die op de vloer
+      o.bot.position.set(BX[kant] + ax * c + az * q, VLOER + y * s - pv * Math.sin(leun), z - ax * q + az * c);
+      o.bot.rotation.set(0, g + d, leun); o.bot.scale.setScalar(o.s); o.bot.updateMatrixWorld(true);
+      o.m.getWorldPosition(o.mid); o.uit.set(0, 0, 1).transformDirection(o.m.matrixWorld); o.onder = y === 0;
+    });
+    const B = STAND[n].b * s, Br = (STAND[n].br ?? 0) * s;
+    this.links = x - B / 2 - 1; this.rechts = this.tweezijdig ? xr + Br / 2 + 1 : x + B / 2;
+    this.vlekken[0].position.set(x + 0.2, VLOER + 0.011, z + 0.5 * s); this.vlekken[0].scale.set(B * 1.26, 10.5 * s, 1);
+    this.lampen[0].position.set(x + B * 0.08, VLOER + (n === 'toren' ? 13 : 7.5) * s, z + 7.4 * s);
+    this.vlekken[1].visible = this.tweezijdig;
+    if (this.tweezijdig) { this.vlekken[1].position.set(xr - 0.2, VLOER + 0.011, z + 0.5 * s); this.vlekken[1].scale.set(Br * 1.32, 9.5 * s, 1); this.lampen[1].position.set(xr - Br * 0.1, VLOER + 6.6 * s, z + 6.8 * s); }
   }
   // plek voor Draadje: schuin voor een scherm op de vloer, zo zie je zijn gezicht nog
-  zitplek(r, i = -1) { let l = this.kast.filter(q => q.onder); if (i >= 0) l = [l.reduce((a, b) => Math.abs(b.mid.x - this.kast[i].mid.x) < Math.abs(a.mid.x - this.kast[i].mid.x) ? b : a)]; const q = l[Math.floor(r() * l.length)], s = this.naam === 'toren' ? 0.85 : q.i === 5 ? 0.8 : 0.5, a = Math.atan2(q.uit.x, q.uit.z) + s, af = (this.naam === 'toren' ? 6.2 : 6.6) * Math.max(0.8, this.schaal); return { nr: q.i, x: q.mid.x + Math.sin(a) * af, z: Math.min(2.4, q.mid.z + Math.cos(a) * af) }; }
+  zitplek(r, i = -1) { let l = this.kast.filter(q => q.onder && !q.kant); if (i >= 0) l = [l.reduce((a, b) => Math.abs(b.mid.x - this.kast[i].mid.x) < Math.abs(a.mid.x - this.kast[i].mid.x) ? b : a)]; const q = l[Math.floor(r() * l.length)], s = this.naam === 'toren' ? 0.85 : q.i === 5 ? 0.8 : 0.5, a = Math.atan2(q.uit.x, q.uit.z) + s, af = (this.naam === 'toren' ? 6.2 : 6.6) * Math.max(0.8, this.schaal); return { nr: q.i, x: q.mid.x + Math.sin(a) * af, z: Math.min(2.4, q.mid.z + Math.cos(a) * af) }; }
   wissel(i, soort) { const q = this.kast[i]; if (q.u.uEigen.value) { q.stoor = false; q.ruis = 1; if (q.loop) this.volgende(q, true); else q.soort = q.soort < 10 ? 10 : q.soort + 1; return; } if (soort === undefined) { const l = [1, 2, 3, 4, 5, 6].filter(n => n !== q.soort && this.kast.filter(o => o !== q && (o.naar ?? o.soort) === n).length < (n === 3 ? 2 : 1)); let som = l.reduce((a, n) => a + KIJKT[n], 0) * this.r(); soort = l[0] ?? 3; for (const n of l) if ((som -= KIJKT[n]) <= 0) { soort = n; break; } } q.naar = soort; q.ruis = 1; q.volgt = 11 + this.r() * 16; }
   storing(i) { const q = this.kast[i]; if (q.u.uEigen.value) { q.stoor = true; q.stoorT = 14; q.ruis = 1; q.soort = 0; return; } q.naar = 0; q.ruis = 1; q.volgt = 99; }
   // welk scherm ligt onder de vinger
   raak(straal, marge = 0) { let w = -1, d = 1e9; const o = this._o ??= new THREE.Ray(), m = this._m ??= new THREE.Matrix4(), B = this._b ??= new THREE.Box3(), p = this._p ??= new V3(); for (const q of this.kast) { const { b, h, d: e } = q.k; o.copy(straal).applyMatrix4(m.copy(q.bot.matrixWorld).invert()); B.min.set(-b * S / 2 - marge, 0, -e * S / 2); B.max.set(b * S / 2 + marge, h * S, e * S / 2); if (o.intersectBox(B, p)) { const l = p.applyMatrix4(q.bot.matrixWorld).distanceTo(straal.origin); if (l < d) { d = l; w = q.i; } } } return w; }
   stap(dt) {
-    this.t += dt; const kalm = this.R.kalm; let som = 0; for (const q of this.kast) {
+    this.t += dt; const kalm = this.R.kalm; let som = 0, somR = 0, nR = 0; for (const q of this.kast) {
       const u = q.u; if ((q.volgt -= dt) < 0 && !u.uEigen.value) this.wissel(q.i); if (q.stoor) { q.ruis = 1; if ((q.stoorT -= dt) < 0) this.wissel(q.i); } else if (q.ruis > 0) { q.ruis = Math.max(0, q.ruis - dt * 1.9); if (q.naar !== undefined && q.ruis < 0.62) { q.soort = u.uSoort.value = q.naar; q.naar = undefined; } }
       if (q.loop) this.draai(q, dt); if (q.soort > 9) { const w = q.wit, o = q.loop; q.schijn = w[o ? kl(Math.floor((o.y + 280) / o.h * w.length), 0, w.length - 1) : 0]; }
-      u.uT.value = (this.t0 + this.t) * (kalm ? 0.35 : 1); u.uRuis.value = glad(q.ruis * 1.5); u.uRol.value = kalm ? 0 : glad(q.ruis * 1.3) * 0.8 * q.ruis; q.fel = (q.soort > 9 ? 0.12 + 0.6 * q.schijn : LICHT[q.soort]) * (1 - q.ruis) + 0.5 * q.ruis; if (q.soort === 5) q.fel *= 0.9 + 0.1 * Math.sin(this.t * 3.3); if (q.soort === 0 && !kalm) q.fel *= 0.85 + 0.3 * this.r(); som += q.fel;
+      u.uT.value = (this.t0 + this.t) * (kalm ? 0.35 : 1); u.uRuis.value = glad(q.ruis * 1.5); u.uRol.value = kalm ? 0 : glad(q.ruis * 1.3) * 0.8 * q.ruis; q.fel = (q.soort > 9 ? 0.12 + 0.6 * q.schijn : LICHT[q.soort]) * (1 - q.ruis) + 0.5 * q.ruis; if (q.soort === 5) q.fel *= 0.9 + 0.1 * Math.sin(this.t * 3.3); if (q.soort === 0 && !kalm) q.fel *= 0.85 + 0.3 * this.r(); som += q.fel; if (q.kant) { somR += q.fel; nR++; }
     }
-    this.licht += (som / 6 - this.licht) * (1 - Math.exp(-dt * 14)); this.lamp.intensity = 105 * this.licht * this.schaal;
+    const k = 1 - Math.exp(-dt * 14); this.licht += (som / 6 - this.licht) * k; this.lichtL += ((som - somR) / Math.max(1, 6 - nR) - this.lichtL) * k; this.lichtR += ((nR ? somR / nR : 0) - this.lichtR) * k;
+    this.lampen[0].intensity = 105 * this.lichtL * this.schaal; this.lampen[1].intensity = this.tweezijdig ? 84 * this.lichtR * this.schaal : 0;
   }
 }

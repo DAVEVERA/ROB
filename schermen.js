@@ -28,8 +28,8 @@ function scherm(h, { kader: [a, b, c, d], glas: [e, f, i, j], z }, nr) {
 
 /* ---------- ogen ---------- */
 
-const PUNT = 2.5, LOS = { glas: [0, 0, 240, 157.5] }, LIJST = [...Object.values(SCHERMEN), MINI, LOS], VELDEN = ['boven', 'onder', 'hoek', 'boog', 'pupil', 'maat', 'licht', 'ruis'];
-const PLAATS = [[159, 68], [0, 0], [77, 68], [143, 0], [0, 68], [77, 127], [160, 130], [0, 180]]; // hoek in de textuur
+const PUNT = 2.5, LOS = { glas: [0, 0, 240, 157.5] }, RUPS = [{ glas: [0, 0, 210, 155] }, { glas: [0, 0, 110, 100] }, { glas: [0, 0, 150, 95] }], LIJST = [...Object.values(SCHERMEN), MINI, LOS, ...RUPS], VELDEN = ['boven', 'onder', 'hoek', 'boog', 'pupil', 'maat', 'licht', 'ruis'];
+const PLAATS = [[159, 68], [0, 0], [77, 68], [143, 0], [0, 68], [77, 127], [160, 130], [0, 180], [100, 182], [186, 182], [190, 135]]; // hoek in de textuur
 const lok = new THREE.Vector3();
 
 export class Ogen {
@@ -40,8 +40,9 @@ export class Ogen {
       const [a, b, c, d] = s.glas, x = (a + c) / 2, kant = i === 1 || i === 4 ? 0 : x < 561 ? -1 : 1;
       return { nr: i, plek: null, kant, wacht: 0.02 + r() * 0.3, nu: { ...STEMMING.rustig }, doel: STEMMING.rustig, straks: null, over: 0, px: { x: 0, v: 0 }, py: { x: 0, v: 0 }, knip: 0, knipOver: -1, knijp: 0, flits: 0, aan: 1 };
     }; this.oog = LIJST.slice(0, 6).map(maak); this.los = maak(LOS, 7); this.los.kant = 0; // los: het oog van Draadje
+    this.rups = RUPS.map((q, i) => maak(q, 8 + i)); [-1, 0, 1].forEach((k, i) => { this.rups[i].kant = k; }); // de drie oogjes van het rupsje
     this.mini = 0; this.miniLicht = 0.4; this.volgendeKnip = 2; this.volgendeFlits = 9; this.weg = [0, 0];
-    this.a = Array.from({ length: 8 }, () => new THREE.Vector4()); this.b = Array.from({ length: 8 }, () => new THREE.Vector4()); this.c = Array.from({ length: 8 }, () => new THREE.Vector4());
+    this.a = Array.from({ length: 11 }, () => new THREE.Vector4()); this.b = Array.from({ length: 11 }, () => new THREE.Vector4()); this.c = Array.from({ length: 11 }, () => new THREE.Vector4());
   }
   // Beeld op de gpu, een keer voor alle schermen.
   koppel(glas) {
@@ -54,7 +55,7 @@ export class Ogen {
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('nr', new THREE.Float32BufferAttribute(id, 1)); g.setIndex(idx);
     this.stof = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uVak: { value: this.vak }, uA: { value: this.a }, uB: { value: this.b }, uC: { value: this.c }, uT: { value: 0 }, uMini: { value: 0 }, uPraat: { value: 0 } },
-      vertexShader: `attribute float nr; uniform vec4 uVak[8], uA[8], uB[8], uC[8]; varying vec2 vU; flat varying vec4 vV, vA, vB, vC; flat varying float vNr;
+      vertexShader: `attribute float nr; uniform vec4 uVak[11], uA[11], uB[11], uC[11]; varying vec2 vU; flat varying vec4 vV, vA, vB, vC; flat varying float vNr;
         void main(){ int i = int(nr + 0.5); vV = uVak[i]; vA = uA[i]; vB = uB[i]; vC = uC[i]; vNr = nr; vU = uv; gl_Position = vec4(position, 1.0); }`,
       fragmentShader: BEELD });
     const mesh = new THREE.Mesh(g, this.stof); mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(mesh); this.cam = new THREE.Camera();

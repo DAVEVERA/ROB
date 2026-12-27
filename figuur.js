@@ -15,6 +15,8 @@ export const STOF = {
   lid:     { kleur: 0.16, metaal: 0.85, ruw: 0.42, kaal: 0.55, ruwKaal: 0.3, rand: 0, vlek: 0.8, stip: 0.4, kras: 0.4, vlam: 0.35, diep: 0.3, dubbel: true },
   spiegel: { kleur: 0.004, metaal: 0, ruw: 0.3, kaal: 0.004, vlek: 2, diep: 0, vlam: 0 },
 };
+// Eigen kopieen voor het rupsje. Hij komt als laatste in de rij, zo blijft de voorgebakken schaduw van al het andere op zijn plek.
+for (const [a, b] of [['rLak', 'lak'], ['rStaal', 'staal'], ['rGiet', 'gietsel'], ['rDonker', 'donker'], ['rChroom', 'chroom'], ['rRubber', 'rubber']]) STOF[a] = { ...STOF[b] };
 
 // kader: [links, boven, rechts, onder], glas: idem, z: voorkant
 export const SCHERMEN = {

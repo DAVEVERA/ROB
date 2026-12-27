@@ -11,7 +11,7 @@ export class Toneel {
     r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 1;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.shadowMap.autoUpdate = false; r.shadowMap.needsUpdate = true;
     this.rem = 1; this.tel = 0; this.ruimte = new Ruimte(); this.sluip = { x: 0, y: 0, wx: 0, wy: 0, t: 0 }; this.kijk = { nr: -1, k: 0, h: 20, m: 0, x: 0 };
-    this.scene = new THREE.Scene(); this.licht(); this.achtergrond(); this.vloer(); this.schaduwZ = 9; this.zuinig = matchMedia('(pointer: coarse)').matches;
+    this.scene = new THREE.Scene(); this.licht(); this.achtergrond(); this.vloer(); this.schaduwZ = 9; this.grof = matchMedia('(pointer: coarse)').matches; this.zuinig = this.grof; this.niveau = 0; this.geduld = 4;
     this.camera = new THREE.PerspectiveCamera(30, 1, 6, 60);
     this.blik = { yaw: 0, pitch: 0, zoom: 0, dy: 0, dp: 0, dz: 0 }; this.bediening();
     const meet = () => { this.meet(); if (this.robot && this.maat[0]) try { this.teken(); } catch (e) { console.error(e); } }; new ResizeObserver(meet).observe(doek.parentElement); window.addEventListener('orientationchange', () => setTimeout(meet, 250)); this.meet();
@@ -119,20 +119,38 @@ export class Toneel {
     const k = kader(this.maat[0], this.maat[1], this.rand, z), half0 = k.half, hoog0 = k.hoog, mid0 = k.midden; { const t = this.kijk, a = t.k; if (a > 0) { k.hoog *= Math.pow(t.h / k.hoog, a); k.midden += (t.m - k.midden) * a; k.zij += (t.x - k.zij) * a; } } const D = k.D, oy = k.midden, q = this.sluip, yaw = b.yaw + q.x * 0.05, pitch = b.pitch + q.y * 0.016; c.fov = 2 * Math.atan(k.hoog / 2 / D) * 180 / Math.PI; c.near = D * 0.3; c.far = D * 3; c.updateProjectionMatrix();
     c.position.set(Math.sin(yaw) * Math.cos(pitch) * D, oy + Math.sin(pitch) * D, Math.cos(yaw) * Math.cos(pitch) * D); c.lookAt(0, oy, 0); if (k.zij) c.translateX(k.zij); this.robot?.oog.copy(c.position);
     this.diepte.kader(c.aspect, half0, k.hoog, oy, k.hoog / this.maat[1], hoog0, mid0);
-    if (Math.abs(this.schaduwZ - u) > 0.02) { this.schaduwZ = u; const k = this.sleutel, q = k.shadow.camera, sy = mix((top + voet) / 2, 7); k.target.position.y = sy; k.position.set(-7 - 6 * (1 - u), sy + mix(24, 12), mix(26, 15)); Object.assign(q, { left: -mix(this.links = Math.max(16, this.robot ? 4.4 - this.robot.tvs.links * 0.895 + 3 : 16), 9), right: mix(16, 9), top: mix(17, 9), bottom: -mix(19, 9), near: 2, far: mix(78, 40) }); q.updateProjectionMatrix(); const br = this.zuinig ? 2048 : Math.min(3584, Math.round(mix(this.links + 16, 18) / mix(32, 18) * 16) * 128); if (k.shadow.mapSize.x !== br) { k.shadow.mapSize.x = br; k.shadow.map?.dispose(); k.shadow.map = null; } }
+    if (Math.abs(this.schaduwZ - u) > 0.02) { this.schaduwZ = u; const k = this.sleutel, q = k.shadow.camera, sy = mix((top + voet) / 2, 7); k.target.position.y = sy; k.position.set(-7 - 6 * (1 - u), sy + mix(24, 12), mix(26, 15)); const rr = Math.max(16, this.robot ? this.robot.tvs.rechts * 0.895 + 4.4 : 16); Object.assign(q, { left: -mix(this.links = Math.max(16, this.robot ? 4.4 - this.robot.tvs.links * 0.895 + 3 : 16), 9), right: mix(rr, 9), top: mix(17, 9), bottom: -mix(19, 9), near: 2, far: mix(78, 40) }); q.updateProjectionMatrix(); const br = this.zuinig ? 2048 : Math.min(3584, Math.round(mix(this.links + rr, 18) / mix(32, 18) * 16) * 128); if (k.shadow.mapSize.x !== br) { k.shadow.mapSize.x = br; k.shadow.map?.dispose(); k.shadow.map = null; } }
     if (this.robot) { this.robot.teken(this.renderer); this.beeld = (this.beeld ?? 0) + 1; if (!this.zuinig || this.beeld % 2) this.renderer.shadowMap.needsUpdate = true; }
     this.diepte.teken(this.renderer, c, this.robot, k.hoog, D, b.yaw, [q.x * 0.05, q.y * 0.03]); this.renderer.render(this.scene, c); this.vuil = false;
   }
   start() {
-    let oud = performance.now(); this.tel = 0;
+    let oud = performance.now(), zag = false; this.tel = this.vlot = this.traag = 0; this.gem = 0.016; this.werk = 0.006;
     const lus = nu => {
       requestAnimationFrame(lus);
       const echt = (nu - oud) / 1000; let dt = Math.min(0.25, Math.max(0, echt)); oud = nu;
-      if (echt > 0 && echt < 0.25) this.gem = (this.gem ?? 0.016) * 0.95 + echt * 0.05; // te traag: minder schaduw, dan minder scherp
-      if (++this.tel > 50 && this.gem > 0.024) { this.tel = 0; if (!this.zuinig) this.zuinig = true; else if (this.scherpte > 0.75) { this.rem *= 0.8; this.meet(); } }
+      // Alleen de snelheid meten als het beeld echt getoond wordt. Staat het venster achter een ander
+      // venster of is het tabblad weg, dan komen de beelden trager binnen terwijl er niets mis is.
+      const toont = !document.hidden && document.hasFocus(), tel = toont && zag && echt > 0 && echt < 0.25; zag = toont; // het eerste beeld na terugkomst telt niet mee
+      if (tel) this.gem = this.gem * 0.95 + echt * 0.05; else this.tel = this.vlot = this.traag = 0;
+      const w = performance.now();
       while (dt > 1e-6) { const s = Math.min(0.034, dt); this.stap(s); dt -= s; }
       if (this.vuil || this.robot) try { this.teken(); } catch (e) { console.error(e); this.vuil = false; }
+      if (tel) { this.werk = this.werk * 0.95 + (performance.now() - w) / 1000 * 0.05; if (++this.tel > 50) { this.tel = 0; this.regel(); } }
     };
     requestAnimationFrame(lus);
+  }
+  // Kwaliteit volgt de snelheid, omlaag en weer omhoog. Omlaag pas na een paar trage beurten op rij, want een
+  // venster op de achtergrond loopt ook traag. Omhoog na een poos rust, en na elke mislukte poging duurt die
+  // poos twee keer zo lang, zodat het beeld niet heen en weer blijft springen.
+  regel() {
+    if (this.gem > 0.024) { this.vlot = 0; if (++this.traag >= 3) { this.traag = 0; if (this.klom) { this.klom = false; this.geduld = Math.min(64, this.geduld * 2); } if (this.niveau === 0 || this.scherpte > 0.75) this.kwaliteit(this.niveau + 1); } } // trager dan 42 beelden
+    else if (this.gem < 0.019 && this.werk < 0.008 && this.niveau > 0) { this.traag = 0; if (++this.vlot >= this.geduld) { this.vlot = 0; this.klom = true; this.kwaliteit(this.niveau - 1); } } // ruim 52 beelden en genoeg tijd over
+    else { this.traag = 0; this.vlot = 0; }
+  }
+  // 0 is vol, 1 is minder schaduw, daarna stap voor stap minder scherp
+  kwaliteit(n) {
+    n = Math.max(0, Math.min(7, n)); if (n === this.niveau) return;
+    this.niveau = n; this.zuinig = n > 0 || this.grof; this.rem = Math.pow(0.8, Math.max(0, n - 1));
+    this.schaduwZ = 9; this.vuil = true; this.meet();
   }
 }

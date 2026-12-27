@@ -23,8 +23,8 @@ export class Diepte {
       void main(){ vec2 p = v * 1.25 * vec2(uV, 1.0); float r = 1.0; for (int i = 0; i < ${N}; i++) { vec2 e = uB[i] - uA[i].xy, q = p - uA[i].xy; float d = length(q - e * clamp(dot(q, e) / max(dot(e, e), 1e-6), 0.0, 1.0)) - uA[i].z * 0.6; d = max(0.0, d) / uA[i].w; r *= 1.0 - 0.97 * exp(-d * d); } gl_FragColor = vec4(1.0 - r, 0.0, 0.0, 1.0); }` });
     this.veldS = new THREE.Scene(); const q = new THREE.Mesh(vlak, this.veldM); q.frustumCulled = false; this.veldS.add(q); this.veldC = new THREE.Camera();
     // 2. achtergrond
-    this.u = { uV: { value: 1 }, uVeld: { value: this.veld.texture }, uLicht: { value: new THREE.Vector2(-1, 1) }, uSchuif: { value: new THREE.Vector2() }, uOog: { value: new V3() }, uM: { value: new THREE.Matrix4() }, uT: { value: 0 }, uTv: { value: new THREE.Vector4(0, 0, 0, 10) } };
-    const m = new THREE.Mesh(vlak, new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: VOL, fragmentShader: `varying vec2 v; uniform float uV, uT; uniform sampler2D uVeld; uniform vec2 uLicht, uSchuif; uniform vec3 uOog; uniform mat4 uM; uniform vec4 uTv;
+    this.u = { uV: { value: 1 }, uVeld: { value: this.veld.texture }, uLicht: { value: new THREE.Vector2(-1, 1) }, uSchuif: { value: new THREE.Vector2() }, uOog: { value: new V3() }, uM: { value: new THREE.Matrix4() }, uT: { value: 0 }, uTv: { value: new THREE.Vector4(0, 0, 0, 10) }, uTv2: { value: new THREE.Vector4(0, 0, 0, 10) } };
+    const m = new THREE.Mesh(vlak, new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: this.u, vertexShader: VOL, fragmentShader: `varying vec2 v; uniform float uV, uT; uniform sampler2D uVeld; uniform vec2 uLicht, uSchuif; uniform vec3 uOog; uniform mat4 uM; uniform vec4 uTv, uTv2;
       float veld(vec2 p){ return texture2D(uVeld, p / vec2(uV, 1.0) / 1.25 * 0.5 + 0.5).r; }
       void main(){
         vec2 p = v * vec2(uV, 1.0), w = v * vec2(min(uV, 1.25), 1.0) + uSchuif;
@@ -33,6 +33,7 @@ export class Diepte {
         g += 0.23 * exp(-dot((w - vec2(0.0, 0.12)) * vec2(1.0, 0.72), (w - vec2(0.0, 0.12)) * vec2(1.0, 0.72)) * 0.95);
         vec4 f = uM * vec4(v, 1.0, 1.0); vec3 d = normalize(f.xyz / f.w - uOog); float t = (${VLOER.toFixed(3)} - uOog.y) / min(d.y, -1e-4);
         vec2 k = uOog.xz + d.xz * t; float ver = length((k - vec2(-1.0, 2.0)) * vec2(1.0, 0.62)); g += 0.17 * exp(-ver * ver / 210.0) * step(d.y, -1e-4) * smoothstep(0.0, 0.10, -d.y); { vec2 a = (k - uTv.xy) * vec2(1.0, 0.8); g += uTv.z * exp(-dot(a, a) / (uTv.w * uTv.w)) * step(d.y, -1e-4) * smoothstep(0.0, 0.08, -d.y); } // schijnsel van de tv's op de vloer
+        { vec2 a = (k - uTv2.xy) * vec2(1.0, 0.8); g += uTv2.z * exp(-dot(a, a) / (uTv2.w * uTv2.w)) * step(d.y, -1e-4) * smoothstep(0.0, 0.08, -d.y); } // en van de groep rechts
 
         float licht = 0.5 * veld(p - uLicht * 0.07) + 0.5 * veld(p - uLicht * 0.2), donker = 0.45 * veld(p + uLicht * 0.08) + 0.55 * veld(p + uLicht * 0.24), hier = veld(p), lucht = smoothstep(-0.75, -0.25, v.y);
         g += 0.15 * max(0.0, licht - 0.3 * hier) * (0.5 + g) * mix(0.35, 1.0, lucht); g *= 1.0 - 0.40 * max(0.0, donker - 0.45 * licht) * lucht;
@@ -67,7 +68,7 @@ export class Diepte {
   teken(renderer, camera, robot, hoog, D, blik, schuif) {
     const v = this.u.uV.value; camera.updateMatrixWorld(); if (robot) { const B = robot.botten; VORM.forEach(([n1, p1, n2, p2, r], i) => { const A = this.A[i], C = this.B[i]; if (n1[0] === 'm' && !robot.maat.buiten || !B[n1] || !B[n2]) { A.set(0, 90, 0, 0.1); C.set(0, 90); return; }
       a.set(...p1).applyMatrix4(B[n1].matrixWorld); b.set(...p2).applyMatrix4(B[n2].matrixWorld); const e = 2 / hoog * r * (n1.startsWith('tv') ? robot.tvs.schaal : 1) * D / Math.max(1, a.distanceTo(camera.position)); a.project(camera); b.project(camera); A.set(a.x * v, a.y, e, e * 1.7 + 0.06); C.set(b.x * v, b.y); }); }
-    this.u.uLicht.value.set(-0.8 * (Math.cos(blik) >= 0 ? 1 : -1) * Math.max(0.25, Math.abs(Math.cos(blik))), 0.75); this.u.uSchuif.value.set(schuif[0], schuif[1]); this.u.uOog.value.copy(camera.position); if (robot) { const T = robot.tvs, l = T.lamp.position; this.u.uTv.value.set(l.x, l.z - 1.5, 0.16 * T.licht, 8.5 * T.schaal); } this.u.uM.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
+    this.u.uLicht.value.set(-0.8 * (Math.cos(blik) >= 0 ? 1 : -1) * Math.max(0.25, Math.abs(Math.cos(blik))), 0.75); this.u.uSchuif.value.set(schuif[0], schuif[1]); this.u.uOog.value.copy(camera.position); if (robot) { const T = robot.tvs, l = T.lampen[0].position, p = T.lampen[1].position; this.u.uTv.value.set(l.x, l.z - 1.5, 0.16 * T.lichtL, 8.5 * T.schaal); this.u.uTv2.value.set(p.x, p.z - 1.5, T.tweezijdig ? 0.15 * T.lichtR : 0, 7 * T.schaal); } this.u.uM.value.multiplyMatrices(camera.matrixWorld, camera.projectionMatrixInverse);
     renderer.setRenderTarget(this.veld); renderer.render(this.veldS, this.veldC); renderer.setRenderTarget(null);
   }
 }
