@@ -9,10 +9,17 @@ export const PORTFOLIO = [
   { tv: 5, site: 'abearsbatch.com', beeld: 'abearsbatch.webp', loop: [[0, 4.5], [560, 5], [1345, 5], [1990, 5], [2566, 5]] },
 ];
 const wacht = s => new Promise(r => setTimeout(r, s * 1000));
+// Elk beeld wordt een keer opgehaald; de televisies en het beamerscherm delen dezelfde strook.
+const ONTHOUD = new Map();
+export function laadBeeld(naam, map = 'portfolio/') {
+  const sleutel = map + naam;
+  if (!ONTHOUD.has(sleutel)) ONTHOUD.set(sleutel, new Promise((ok, mis) => { const b = new Image(); b.decoding = 'async'; b.onload = () => b.decode().then(() => ok(b), () => ok(b)); b.onerror = mis; b.src = sleutel; }));
+  return ONTHOUD.get(sleutel);
+}
 export async function speelPortfolio(tvs, map = 'portfolio/', smal = Math.min(screen.width, screen.height) < 600) {
   for (const p of PORTFOLIO) { // een voor een, zodat de robots soepel blijven bewegen
     try {
-      const b = new Image(); b.src = map + p.beeld; await b.decode(); let bron = b;
+      const b = await laadBeeld(p.beeld, map); let bron = b;
       if (smal) { bron = document.createElement('canvas'); bron.width = 560; bron.height = Math.round(b.naturalHeight * 560 / 720); bron.getContext('2d').drawImage(b, 0, 0, bron.width, bron.height); }
       tvs.zet(p.tv, bron, p.loop); await wacht(0.7);
     } catch { /* beeld niet binnen: het scherm houdt zijn eigen programma */ }

@@ -9,7 +9,7 @@ export class Regie {
   tijd(n) { const [a, b] = RITME[n]; return a + this.r() * (b - a); }
   uit(l) { let s = l.reduce((q, x) => q + x[2], 0) * this.r(); for (const x of l) if ((s -= x[2]) <= 0) return x; return l[0]; }
   stap(dt) {
-    const R = this.R, m = R.maat, k = m.klus; if (!this.aan || R.vast) return; const druk = m.doen?.naam === 'klus' || m.doen?.naam === 'hand' || R.gebaar.naam !== 'rust' || R.tvs.actief >= 0; // armen stil zolang de bezoeker tv kijkt
+    const R = this.R, m = R.maat, k = m.klus; if (!this.aan || R.vast || R.show?.bezig) return; const druk = m.doen?.naam === 'klus' || m.doen?.naam === 'hand' || R.gebaar.naam !== 'rust' || R.tvs.actief >= 0; // armen stil zolang de bezoeker tv kijkt
     // er gaat vanzelf wel eens iets los, vies of stuk
     k.stof = Math.min(1, k.stof + dt / 230); if ((this.stukT -= dt) < 0) { this.stukT = this.tijd('stuk'); const n = this.r(); if (n < 0.42 && !k.kapot) { k.kapot = ['scheen', 'dij', 'onderarm'][Math.floor(this.r() * 3)]; if (R.naam === 'rustig') R.mood('twijfel', 2.4); } else if (n < 0.6 && k.los < 0.2) { k.los = 1; } }
     // maatje: vliegt uit, klust, komt na een tijdje terug

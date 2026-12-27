@@ -57,7 +57,7 @@ export class Toneel {
     const dpr = Math.min(window.devicePixelRatio || 1, 2), s = Math.max(0.6, Math.min(dpr, Math.sqrt(6e6 / (w * h))) * this.rem); if (this.maat[0] === w && this.maat[1] === h && this.scherpte === s) return; // nooit meer dan 6 miljoen punten
     this.scherpte = s; this.maat = [w, h]; this.renderer.setPixelRatio(s); this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
     const q = document.getElementById('rand'), c = q && getComputedStyle(q), n = k => parseFloat(c?.['padding' + k]) || 0; this.rand = { t: n('Top'), r: n('Right'), b: n('Bottom'), l: n('Left') }; // inkeping en thuisbalk
-    this.ruimte.zet(w, h, this.rand); if (this.robot) { this.robot.vinger = this.vinger(); this.robot.tvs.stel(this.ruimte); this.schaduwZ = 9; } this.vuil = true;
+    this.ruimte.zet(w, h, this.rand); if (this.robot) { this.robot.vinger = this.vinger(); this.robot.tvs.stel(this.ruimte); this.robot.show.stel(this.ruimte); this.schaduwZ = 9; } this.vuil = true;
   }
   vinger() { return (matchMedia('(any-pointer: coarse)').matches ? 26 : 9) / this.maat[1] * 2; } // kleinste raakmaat in beeld
   ndc(e) { const r = this.doek.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; }
@@ -76,9 +76,9 @@ export class Toneel {
     });
     d.addEventListener('pointermove', e => {
       const [mx, my] = this.ndc(e); if (!vast) Object.assign(this.sluip, { wx: mx, wy: my, t: 0 });
-      doe('wijs', ...this.ndc(e), c); const o = vinger.get(e.pointerId); if (!o) { if (e.pointerType === 'mouse') d.style.cursor = this.opTv(mx, my) >= 0 ? 'pointer' : ''; return; }
+      doe('wijs', ...this.ndc(e), c); const o = vinger.get(e.pointerId); if (!o) { if (e.pointerType === 'mouse') d.style.cursor = this.opShow(mx, my) || this.opTv(mx, my) >= 0 ? 'pointer' : ''; return; }
       if (begin) begin.weg += Math.hypot(e.clientX - o[0], e.clientY - o[1]);
-      if (this.kijk.nr >= 0 && vinger.size === 1) { vinger.set(e.pointerId, [e.clientX, e.clientY]); return; }
+      if (this.kijk.nr !== -1 && vinger.size === 1) { vinger.set(e.pointerId, [e.clientX, e.clientY]); return; }
       if (vinger.size === 1 && !vast && (!begin || begin.weg >= 8)) {
         b.dy -= (e.clientX - o[0]) * 0.006; b.dp = Math.max(-0.25, Math.min(0.5, b.dp + (e.clientY - o[1]) * 0.004));
       }
@@ -87,27 +87,44 @@ export class Toneel {
     });
     d.addEventListener('pointerup', los); d.addEventListener('pointercancel', los);
     d.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
-    d.addEventListener('dblclick', () => { if (this.kijk.nr < 0) this.recht(); }); window.addEventListener('keydown', e => { if (e.key === 'Escape') this.bekijk(-1); });
+    d.addEventListener('dblclick', () => { if (this.kijk.nr === -1) this.recht(); }); window.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const S = this.robot?.show; if (S?.bezig) { if (!S.galerie?.aan) S.sluit(); } else this.bekijk(-1); });
     d.addEventListener('webglcontextlost', e => { e.preventDefault(); });
     d.addEventListener('webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; });
   }
-  zet(robot) { this.robot = robot; this.scene.add(robot.wortel); robot.ruimte = this.ruimte; robot.vinger = this.vinger(); robot.tvs.stel(this.ruimte); this.schaduwZ = 9; this.stappen.push(dt => robot.stap(dt)); }
+  zet(robot) { this.robot = robot; this.scene.add(robot.wortel); robot.camera = this.camera; robot.doek = this.doek; robot.opShow = () => this.bekijk('show'); robot.ruimte = this.ruimte; robot.vinger = this.vinger(); robot.tvs.stel(this.ruimte); robot.show.stel(this.ruimte); this.schaduwZ = 9; this.stappen.push(dt => robot.stap(dt)); }
   // tv's van dichtbij: tik op een scherm, tik ernaast of nog eens om terug te gaan
   opTv(x, y) { const R = this.robot; if (!R || Math.cos(this.blik.yaw) < 0.3) return -1; const c = this.camera, r = (this.straal ??= new THREE.Raycaster()); if (R.opScherm(x, y, c) >= 0 || (Math.abs(R.raak.x) < 5.4 && R.raak.y > -0.4 && R.raak.y < 7)) return -1; r.setFromCamera(this.punt2 ??= new THREE.Vector2(), c); r.setFromCamera(this.punt2.set(x, y), c); return R.tvs.raak(r.ray, 0.3); }
-  tik(x, y, doe) { const i = this.opTv(x, y); if (i >= 0) return this.bekijk(i === this.kijk.nr ? -1 : i); if (this.kijk.nr >= 0) { this.bekijk(-1); return; } doe('tik', x, y, this.camera); }
-  bekijk(i) { const k = this.kijk; if (i === k.nr || !this.robot) return; if (i >= 0) { const p = this.tvBeeld(i); if (k.k < 0.02) Object.assign(k, p); this.recht(); this.blik.dz = 0; } k.nr = i; this.robot.tvs.actief = i; if (i >= 0) { this.robot.draadje.roep(); if (this.robot.gebaar.naam !== 'landen') this.robot.doe('rust'); } this.robot.stil = 0; this.vuil = true; }
+  // kraanbediening of beamerscherm onder de vinger
+  opShow(x, y) { const S = this.robot?.show; if (!S) return null; const c = this.camera, r = (this.straal ??= new THREE.Raycaster()); r.setFromCamera((this.punt2 ??= new THREE.Vector2()).set(x, y), c); return S.raak(r.ray); }
+  tik(x, y, doe) {
+    const S = this.robot?.show, w = this.opShow(x, y);
+    if (w === 'knop') { if (S.start()) this.bekijk('show'); return; }
+    if (w === 'doek') { S.galerie?.schermvullend(!S.galerie.vol); return; }
+    if (S?.bezig) { S.galerie?.wakker(); return; }                // tijdens de voorstelling haalt een tik alleen de knoppen terug
+    const i = this.opTv(x, y); if (i >= 0) return this.bekijk(i === this.kijk.nr ? -1 : i);
+    if (this.kijk.nr !== -1) { this.bekijk(-1); return; }
+    doe('tik', x, y, this.camera);
+  }
+  bekijk(i) {
+    const k = this.kijk; if (i === k.nr || !this.robot) return;
+    if (i !== -1) { const p = this.tvBeeld(i); if (k.k < 0.02) Object.assign(k, p); this.recht(); this.blik.dz = 0; }
+    k.nr = i; this.robot.tvs.actief = typeof i === 'number' ? i : -1;
+    if (typeof i === 'number' && i >= 0) { this.robot.draadje.roep(); if (this.robot.gebaar.naam !== 'landen') this.robot.doe('rust'); }
+    this.robot.stil = 0; this.vuil = true;
+  }
   tvBeeld(i) { // kader om een scherm, met de robot of Draadje ernaast nog in beeld
+    if (i === 'show') return this.robot.show.kader(this);
     const [w, h] = this.maat, R = this.ruimte, q = this.robot.tvs.kast[i], b = q.k.b / 100 * q.s, H = q.k.h / 100 * q.s, f = R.D / (R.D - q.mid.z), staand = w < h; const hoog = Math.max(H * f * h / Math.min(h * (staand ? 0.3 : 0.44), 460), b * f * h / (w * (staand ? 0.62 : 0.4))), breed = hoog * w / h;
     const x = q.mid.x * f + breed * (staand ? 0.14 : 0.2), y = Math.max(R.midden + (q.mid.y - R.midden) * f + hoog * (staand ? 0.06 : 0.1), R.midden + (VLOER - R.midden) * 1.0 + hoog * 0.5 - 2.2); return { h: Math.min(hoog, R.hoog), m: y, x };
   }
-  zoom(f) { if (this.kijk.nr >= 0 && f < 0.97) return this.bekijk(-1); if (this.kijk.nr >= 0) return; this.blik.dz = Math.max(0, Math.min(1.25, this.blik.dz + Math.log(f) * 0.9)); }
+  zoom(f) { if (this.kijk.nr === 'show') { if (f < 0.93) this.robot?.show?.sluit(); return; } if (this.kijk.nr >= 0) { if (f < 0.97) this.bekijk(-1); return; } this.blik.dz = Math.max(0, Math.min(1.25, this.blik.dz + Math.log(f) * 0.9)); }
   recht() { const v = Math.round(this.blik.yaw / (Math.PI * 2)) * Math.PI * 2; Object.assign(this.blik, { dy: v, dp: 0 }); }
   stap(dt) {
     const b = this.blik, f = 1 - Math.exp(-dt * 11);
     for (const [a, z] of [['yaw', 'dy'], ['pitch', 'dp'], ['zoom', 'dz']]) {
       const d = b[z] - b[a]; if (Math.abs(d) > 1e-4) { b[a] += d * f; this.vuil = true; } else b[a] = b[z];
     }
-    { const k = this.kijk; k.k += ((k.nr >= 0 ? 1 : 0) - k.k) * (1 - Math.exp(-dt * 3.2)); if (k.nr >= 0) { const p = this.tvBeeld(k.nr), z = 1 - Math.exp(-dt * 4); k.h += (p.h - k.h) * z; k.m += (p.m - k.m) * z; k.x += (p.x - k.x) * z; } else if (k.k < 0.001) k.k = 0; }
+    { const k = this.kijk; if (k.nr === 'show' && !this.robot?.show?.bezig) this.bekijk(-1); k.k += ((k.nr !== -1 ? 1 : 0) - k.k) * (1 - Math.exp(-dt * 3.2)); if (k.nr !== -1) { const p = this.tvBeeld(k.nr), z = 1 - Math.exp(-dt * 4); k.h += (p.h - k.h) * z; k.m += (p.m - k.m) * z; k.x += (p.x - k.x) * z; } else if (k.k < 0.001) k.k = 0; }
     const q = this.sluip, kalm = this.robot?.kalm ? 0 : 1, zacht = 1 - Math.exp(-dt * 2.2); q.t += dt; q.n = (q.n ?? 0) + dt; if (q.t > 4) { q.wx *= Math.exp(-dt * 0.8); q.wy *= Math.exp(-dt * 0.8); } // het beeld glijdt een fractie mee met de blik
     q.x += (kalm * (q.wx * 0.75 + 0.32 * Math.sin(q.n * 0.21)) - q.x) * zacht; q.y += (kalm * (q.wy * 0.6 + 0.3 * Math.sin(q.n * 0.17 + 1)) - q.y) * zacht;
     for (const s of this.stappen) try { s(dt); } catch (e) { console.error(e); }

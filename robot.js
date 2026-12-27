@@ -11,6 +11,7 @@ import { Regie } from './regie.js';
 import { Draadje } from './draadje.js';
 import { Tvs } from './tvs.js';
 import { Rups } from './rups.js';
+import { Show } from './beamer.js';
 import { hoofdMechaniek, hals, klemmen, maakMechaniek, beweegMechaniek, veer } from './mechaniek.js';
 import { schermen, Ogen, OOGPLEK } from './schermen.js';
 import { kabels, KabelWerk, HUID, opHals } from './kabels.js';
@@ -48,7 +49,7 @@ export class Robot {
     this.arm = { L: new Arm(this.botten, 'L', -1), R: new Arm(this.botten, 'R', 1) }; this.been = [new Been(this.botten, 'L', -1), new Been(this.botten, 'R', 1)];
     this.heup = { x: w(), y: w(), rust: this.botten.heup.position.clone() }; this.hef = w(); this.schrust = ['L', 'R'].map(n => this.botten['schouder' + n].position.clone()); this.gebaar = { naam: 'rust', tot: Infinity, t0: 0 };
     this.maat = new Maatje(this, new Garage(this.botten, this.mat), new Lijfje(this.botten, this.mat, this.wortel));
-    this.kern = new Kern(this.botten, this.wortel); this.regie = new Regie(this, zaad); this.stilK = 0; this.schudt = 0; this.ruimte = new Ruimte(); this.vinger = 0; this.til = { L: 0, R: 0 }; this.tvs = new Tvs(this); this.tvs.stel(this.ruimte); this.tvT = 20; this.draadje = new Draadje(this); this.rups = new Rups(this);
+    this.kern = new Kern(this.botten, this.wortel); this.regie = new Regie(this, zaad); this.stilK = 0; this.schudt = 0; this.ruimte = new Ruimte(); this.vinger = 0; this.til = { L: 0, R: 0 }; this.tvs = new Tvs(this); this.tvs.stel(this.ruimte); this.tvT = 20; this.draadje = new Draadje(this); this.rups = new Rups(this); this.show = new Show(this);
     this.t = 0; this.punt = new THREE.Vector3(0, 7, 14); this.oog = new THREE.Vector3(0, 7, 24); this.wil = { yaw: 0, pitch: 0, by: 0 };
     this.naam = 'rustig'; this.tot = Infinity; this.volume = 0; this.stem = 0; this.adem = 0; this.spanning = 0;
     this.stil = 0; this.dwaal = { over: 2, p: new THREE.Vector3(0, 7, 16) }; this.tikken = []; this.aan = true; this.volgt = null; this.laatste = null; this.vast = null; this.gewicht = 1; this.wissel = 9;
@@ -142,7 +143,7 @@ export class Robot {
     // 5. benen, voeten staan vast
     for (const q of this.been) { q.stap(); q.b[0].updateMatrixWorld(true); }
     // 6 tot 8. zuigers, kabels, schermen
-    richtZuigers(bo, this.zuigers); this.tvs.stap(dt); this.draadje.stap(dt); this.rups.stap(dt); this.maat.stap(dt); this.maat.garage.lampen(LAMP); this.maat.klus.lampen(LAMP); this.kabel.stap(dt); this.kern.stap(dt, this); this.ogen.stap(dt, this, bo.hoofd);
+    richtZuigers(bo, this.zuigers); this.tvs.stap(dt); this.draadje.stap(dt); this.rups.stap(dt); this.show.stap(dt); this.maat.stap(dt); this.maat.garage.lampen(LAMP); this.maat.klus.lampen(LAMP); this.kabel.stap(dt); this.kern.stap(dt, this); this.ogen.stap(dt, this, bo.hoofd);
   }
   armen(dt) {
     const g = this.gebaar; if (this.t > g.tot) this.doe(g.daarna, 3); const gb = GEBAAR[this.gebaar.naam], t = this.t - this.gebaar.t0, leven = this.kalm ? 0.2 : 1;
@@ -170,6 +171,7 @@ export class Robot {
   }
   blik(dt) {
     const d = this.dwaal;
+    if (this.show?.kijkpunt(this._sv ??= new THREE.Vector3())) { this.punt.lerp(this._sv, 1 - Math.exp(-dt * 5.5)); this.stil = Math.min(this.stil, 20); return; } // de voorstelling bepaalt waar hij kijkt
     const am = this.maat.aandacht(v2), da = am ? null : this.draadje.aandacht(v2), ru = am || da ? null : this.rups.aandacht(this._rv ??= new THREE.Vector3());
     if (this.vast?.maat) this.punt.copy(this.maat.p); else if (this.vast?.draadje) this.draadje.hoofd(this.punt);
     else if (this.vast) this.punt.copy(this.vast.keten.p[this.vast.i]).z += 1.2;

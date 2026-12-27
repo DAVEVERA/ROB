@@ -116,7 +116,7 @@ export class Draadje {
     if (naam === 'loop') { d.duur = 11; let x, z; const Q = this.R.ruimte, b = Q.loop(6); do { x = (r() - 0.5) * 2 * b + Q.mid; z = 4.2 + r() * Math.min(3.6, Q.voor - 4.4); } while (Math.hypot(x - this.p.x, z - this.p.z) < Math.min(4, b * 0.5)); this.ga(x, z); d.struikel = r() < 0.3 ? 1 + r() * 2 : 99; }
     if (naam === 'volg' || naam === 'muis') this.snel = 3; if (naam === 'zwaai') d.mis = r() < 0.45; if (naam === 'sta') { d.duur = 1.8 + r() * 3; d.k = Math.floor(r() * 4); }
     if (naam === 'klop') { d.duur = 18; this.ga(d.s * 3.3, 3.75); } if (naam === 'bots') { d.duur = 14; this.snel = 3; this.ga(d.s * 3.3, 2.6); } if (naam === 'been') { d.duur = 22; this.ga(d.s * 1.2, 0.9); } if (naam === 'klim') { d.duur = 60; d.o = 'heen'; this.ga(d.s * 3.32, 3.75); } if (naam === 'reik') { d.duur = 22; this.ga(d.s * 9.3, 1.9); }
-    if (naam === 'rupsje') { const u = this.R.rups; d.duur = 30; this.snel = 2.5; const a = Math.atan2(u.p.x - this.p.x, u.p.z - this.p.z); this.ga(u.p.x - Math.sin(a) * 2.5, u.p.z - Math.cos(a) * 2.5, true); }
+    if (naam === 'rupsje') { const u = this.R.rups; d.duur = 30; this.snel = o.zorg ? 3.1 : 2.5; const a = Math.atan2(u.p.x - this.p.x, u.p.z - this.p.z); this.ga(u.p.x - Math.sin(a) * 2.5, u.p.z - Math.cos(a) * 2.5, true); }
     if (naam === 'tv') { const T = this.R.tvs, q = T.zitplek(r, T.actief); d.nr = q.nr; d.duur = 400; d.blijf = 17 + r() * 13; d.o = 'heen'; this.snel = 2.7; this.tvT = 65 + r() * 50; this.ga(q.x, q.z, true); }
     if (naam === 'raam') { d.duur = 17; this.zmax = 12.6; this.ga((r() - 0.5) * 9, 12.2); } if (naam === 'kiekeboe') { d.duur = 30; this.ga(d.s * 3.5, -2.6); } if (naam === 'vliegtuig') { this.snel = 3.4; if (this.p.z < 3.4) this.ga(this.p.x < 0 ? -6 : 6, 5); }
     if (naam === 'val') { d.duur = 99; d.kant = o.kant ?? 1; this.aV += d.kant * 1.6; this.a += d.kant * 0.06; this.valT = 70 + r() * 70; } return d;
@@ -163,8 +163,17 @@ export class Draadje {
       /* ---- voor de bezoeker ---- */
       case 'rupsje': { // gaat bij het rupsje kijken, klopt op zijn kap en schrikt van wat er dan gebeurt
         const u = R.rups; if (!u) { this.begin('loop'); break; }
-        u.kop(v3); if (this.doel && t < 15) { Z.kijkV = v3; Z.oog = 'vraag'; break; }
+        u.kop(v3); if (this.doel && t < 15) { Z.kijkV = v3; Z.oog = d.zorg ? 'schrik' : 'vraag'; break; }
         d.w = (d.w ?? 0) + dt; const w = d.w; this.wilPsi = Math.atan2(u.p.x - this.p.x, u.p.z - this.p.z); Z.kijkV = v3;
+        if (d.zorg) { // na de val: hij buigt zich over het rupsje, kijkt hoe het is en is opgelucht
+          Z.oog = w < 1.6 ? 'schrik' : w < 3.4 ? 'vraag' : 'blij';
+          Z.leunP = w < 3.6 ? 0.62 * Math.min(1, w / 0.8) : 0.05; Z.kopP = w < 3.6 ? 0.42 : 0;
+          Z.kopR = w < 3.4 ? 0.3 * Math.sin(w * 1.5) : 0;
+          if (w > 1.9 && w < 3.2) { Z.E = 'duw'; Z.armW = 0.18 * Math.sin(w * 4); }
+          if (w > 3.8 && w < 5.6) { Z.L = Z.E = 'zwaai'; Z.armW = 0.45 * Math.sin(w * 12); if (!d.f2) { d.f2 = 1; this.spring(4); R.mood?.('blij', 2.6); } }
+          if (w > 6) this.begin('loop');
+          break;
+        }
         Z.oog = w < 1.4 ? 'vraag' : d.terug ? 'schrik' : w < 3.2 ? 'gewoon' : 'blij'; Z.leunP = w < 3 ? 0.26 : 0.04;
         Z.kopR = w < 3 ? 0.34 * Math.sin(w * 1.7) : 0;
         if (w > 1.3 && w < 2.9) { Z.E = 'klop'; Z.armW = 0.52 * Math.max(0, Math.sin(w * 11)); if (!d.getikt && w > 1.75) { d.getikt = 1; d.terug = 1; u.getikt(); this.spring(3); } }

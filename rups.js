@@ -10,6 +10,7 @@ const V3 = THREE.Vector3, Q4 = THREE.Quaternion, H = Math.PI / 2;
 const kl = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t, glad = t => { t = kl(t, 0, 1); return t * t * (3 - 2 * t); };
 const V = (x = 0) => ({ x, v: 0 }), veer = (o, doel, k, d, dt) => { o.v += (k * (doel - o.x) - d * o.v) * dt; o.x += o.v * dt; return o.x; };
 export const VLOER = CAMERA.cy / 50 - LIJF.zool / 100, S = 0.004, PLEK = new V3(26, 0, 0);
+export const ROMPY = 172 * S;                                                // hoogte van het rompbot boven de vloer, zodat anderen hem kunnen mikken
 const B = new THREE.Matrix4().makeScale(S, S, S).setPosition(PLEK), pt = (x, y, z = 0) => new V3(x, y, z).applyMatrix4(B);
 
 /* ---------- maten ---------- */
@@ -27,6 +28,7 @@ const OOG = [ // [naam, x, y, z, breed, hoog, index in de ogenatlas]
 const SCHOUDER = 204, ARM = [118, 108, 66];
 const VLAG = { x: -210, y: 240, z: -262, lang: 290, n: 3 };
 const KANT = [['L', -1], ['R', 1]];
+const VOET = { x: 3.15, z: 0.1, r: 1.92 };                                   // de twee voeten van de grote robot, waar hij omheen moet
 
 export function rupsBotten(bot, b) {
   const w = b.wortel;
@@ -217,6 +219,7 @@ export class Rups {
     this.ogen = OOG.map((o, i) => ({ o, i, naam: 'rust', knip: 1.4 + i * 0.9, rolT: 5 + i * 4, rol: 0, scheef: V() }));
     this.arm = KANT.map(([n, s]) => ({ n, s, h: [V(0.15), V(0.55), V(0.25)], wil: GREEP.hang }));
     this.vlag = Array.from({ length: VLAG.n }, () => ({ y: V(), p: V() }));
+    this.hoog = 0; this.vy = 0; this.spartel = 0; this.tuim = null; this.straalVlak = null;   // in de lucht: hoogte, val, draaiende bandjes en scheefhangen
     this.aan = 0; this.wilAan = 0; this.dia = 0; this.diaT = 6; this.straalL = 7; this.schok = 0; this.piep = 0; this.geschrokken = 0; this.roepT = 14; this.straalP = -0.26; this.wilStraalP = -0.26;
     this.licht(); this.glasVlakken();
   }
@@ -230,7 +233,7 @@ export class Rups {
       const m = new THREE.Mesh(g, g2); m.frustumCulled = false; this.b['rOog' + o.n].add(m);
     }
   }
-  get bezig() { return ['opkomst', 'kuil', 'vlagvang'].includes(this.doen.naam); }
+  get bezig() { return ['opkomst', 'kuil', 'vlagvang', 'beamer'].includes(this.doen.naam); }
   // de grote robot kijkt mee als het rupsje weer iets uitvoert
   aandacht(uit) {
     const n = this.doen.naam, t = this.doen.t;
@@ -251,8 +254,8 @@ export class Rups {
     const kegel = draai([[0, 0], [1, 1]], 22, 0); kegel.rotateX(H); // punt in de oorsprong, opening naar +z
     this.straal = new THREE.Mesh(kegel, new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide,
       uniforms: { uK: { value: 0 }, uT: { value: 0 } },
-      vertexShader: 'varying vec2 vU; void main(){ vU = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: 'varying vec2 vU; uniform float uK, uT; void main(){ float a = pow(1.0 - vU.y, 1.6) * (0.82 + 0.18 * sin(uT * 2.3 + vU.y * 9.0)); gl_FragColor = vec4(vec3(0.80, 0.84, 0.92) * a * uK * 0.30, 1.0); }' }));
+      vertexShader: 'varying vec2 vU; varying float vL; void main(){ vU = uv; vL = position.z; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+      fragmentShader: 'varying vec2 vU; varying float vL; uniform float uK, uT; void main(){ float a = pow(max(0.0, 1.0 - vL), 1.7) * (0.82 + 0.18 * sin(uT * 2.3 + vL * 9.0)); gl_FragColor = vec4(vec3(0.80, 0.84, 0.92) * a * uK * 0.30, 1.0); }' }));
     this.straal.frustumCulled = false; this.straal.renderOrder = 6; this.straal.visible = false; R.wortel.add(this.straal);
     this.vlek = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
       uniforms: { uK: { value: 0 }, uT: { value: 0 }, uDia: { value: 0 } },
@@ -305,6 +308,7 @@ export class Rups {
     if (naam === 'vlagvang') d.duur = 6 + r() * 3;
     if (naam === 'groot') d.duur = 6 + r() * 3;
     if (naam === 'kuil') { d.duur = 2; this.schok = 1; this.piep = 1; }
+    if (naam === 'beamer') d.duur = 1e5;
   }
   kies() {
     const R = this.R, r = this.r, l = [
@@ -406,6 +410,12 @@ export class Rups {
         if (t > 1.6) { bui[2] = 'tuur'; this.ogen[2].rol = 1; }
         klaar(); break;
       }
+      case 'beamer': { // de voorstelling stuurt hem: opgetakeld worden, projecteren en weer landen
+        const o = R.show?.rupsGedrag(d, dt); if (!o) { this.kies(); break; }
+        bui = o.bui; hoofd = o.hoofd; aan = o.aan; armL = GREEP[o.armL] ?? GREEP.hang; armR = GREEP[o.armR] ?? GREEP.hang;
+        if (o.klaar) this.kies();
+        break;
+      }
       default: this.kies();
     }
     if (this.geschrokken > 0) { this.geschrokken = Math.max(0, this.geschrokken - dt); bui = ['schrik', 'schrik', 'schrik']; if (this.geschrokken < 0.6) bui[2] = 'tuur'; armL = GREEP.dek; armR = GREEP.dek; }
@@ -415,7 +425,7 @@ export class Rups {
       if (l < this.straalL + 3 && l > 0.5) { v1.normalize(); const uit = v3.set(0, Math.sin(this.straalP), Math.cos(this.straalP)).applyQuaternion(k.getWorldQuaternion(q1)).normalize(); if (v1.dot(uit) > 0.86) { this.inStraal = 1; bui = ['schrik', 'schrik', 'tuur']; this.kijkV = this.kijkP.copy(q); } } }
     // Draadje erbij roepen als hij in de buurt is en er iets te zien valt
     if ((this.roepT -= dt) < 0 && R.draadje && !R.draadje.bezig && !R.draadje.wacht && ['toon', 'ruzie', 'vlagvang'].includes(d.naam) && d.t > 1.5 && R.draadje.p.distanceTo(this.p) < 9) { R.draadje.wacht = 'rupsje'; this.roepT = 42 + r() * 40; }
-    if (d.naam !== 'spot') this.wilStraalP = -0.26;
+    if (!['spot', 'beamer'].includes(d.naam)) this.wilStraalP = -0.26;
     this.wilAan = aan; this.kijkV = hoofd ?? this.kijkV;
     if (kalm) { wilV *= 0.5; this.draai = 0; }
     this.rijden(dt, wilV);
@@ -424,19 +434,59 @@ export class Rups {
     this.schrijf(dt);
   }
 
+  /* ---------- waar kan hij niet komen ---------- */
+  // Ruimte op een plek: hoe ver hij nog van het dichtstbijzijnde obstakel vandaan is. Negatief betekent erin.
+  ruim(x, z) {
+    let m = 9;
+    for (const t of [-1, 1]) m = Math.min(m, Math.hypot(x - t * VOET.x, z - VOET.z) - VOET.r);            // de twee voeten van de grote robot
+    for (const q of this.R.tvs.kast) { const hb = q.k.b * S * q.s / 2 + 1.15, hd = q.k.d * S * q.s / 2 + 0.9, dx = Math.abs(x - q.mid.x) - hb, dz = Math.abs(z - q.mid.z) - hd;
+      m = Math.min(m, dx > 0 || dz > 0 ? Math.hypot(Math.max(dx, 0), Math.max(dz, 0)) : Math.max(dx, dz)); }  // afstand tot een kast, als blok gerekend
+    const Q = this.R.ruimte;
+    return Math.min(m, z + 13.6, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2) - z, Q ? Math.min(x - Q.klem(-99, z, 1.9), Q.klem(99, z, 1.9) - x) : this.grens() - Math.abs(x));
+  }
+  // Stuurt eromheen in plaats van ertegenaan te blijven duwen: van een waaier koersen wint de ruimste die
+  // nog redelijk naar het doel wijst. Tussen de poten door blijft zo gewoon mogelijk, want daar is ruimte zat.
+  ontwijk(wil) {
+    if (this.ruim(this.p.x + Math.sin(wil) * 1.1, this.p.z + Math.cos(wil) * 1.1) > 1.35) return wil;     // recht vooruit is vrij
+    let beste = wil, score = -1e9;
+    for (let i = -7; i <= 7; i++) {
+      const a = wil + i * 0.21; let laagst = 9;
+      for (const l of [1.3, 2.6]) laagst = Math.min(laagst, this.ruim(this.p.x + Math.sin(a) * l, this.p.z + Math.cos(a) * l));
+      const s2 = Math.min(laagst, 1.35) * 1.7 - Math.abs(i) * 0.115;
+      if (s2 > score) { score = s2; beste = a; }
+    }
+    return beste;
+  }
+
   /* ---------- rijden over de vloer ---------- */
   rijden(dt, wil) {
     const g = this.grens();
-    if (this.doel) { this.wilPsi = this.naarPunt(this.doel.x, this.doel.z); if (this.p.distanceTo(this.doel) < 0.35) { this.doel = null; } }
+    if (this.hoog > 0.03) { // hangt of valt: hij blijft dapper doortrappen met zijn rupsbandjes
+      this.v += (0 - this.v) * (1 - Math.exp(-dt * 2.2)); this.band += dt * (this.spartel ?? 0) * 1.5; this.afstand = 0; this.doel = null;
+      let dp = (this.wilPsi - this.psi + Math.PI * 3) % (Math.PI * 2) - Math.PI; this.psi += kl(dp * 2.2, -2.2, 2.2) * dt;
+      for (const q of [[this.dein.p, 150, 13], [this.dein.r, 130, 12], [this.dein.h, 220, 15]]) { q[0].v += (-q[0].x * q[1] - q[0].v * q[2]) * dt; q[0].x += q[0].v * dt; }
+      if (this.schok > 0) { this.schok = Math.max(0, this.schok - dt * 1.5); this.dein.p.v += Math.sin(this.t * 41) * this.schok * 46 * dt; }
+      return;
+    }
+    if (this.doel) {
+      const af = this.p.distanceTo(this.doel);
+      if (af < 0.35) this.doel = null;
+      else { // komt hij er al een tijdje niet dichterbij, dan zit hij ergens tegenaan en laat hij het doel los
+        if (af < (this.naasteAf ?? 9) - 0.25) { this.naasteAf = af; this.hangT = 0; }
+        else if ((this.hangT = (this.hangT ?? 0) + dt) > 1.8) { this.doel = null; this.hangT = 0; this.naasteAf = 9; }
+      }
+    } else { this.naasteAf = 9; this.hangT = 0; }
+    if (this.doel) this.wilPsi = this.ontwijk(this.naarPunt(this.doel.x, this.doel.z));
     let dp = (this.wilPsi - this.psi + Math.PI * 3) % (Math.PI * 2) - Math.PI;
     const bocht = kl(dp * 4.4, -3.8, 3.8); this.psi += bocht * dt;
     const rem = 1 - 0.55 * Math.min(1, Math.abs(dp) / 1.25); // alleen een scherpe bocht remt hem af
     const was = this.v; this.vWil = wil * 4.8 * rem; this.v += (this.vWil - this.v) * (1 - Math.exp(-dt * 5.4));
     this.p.addScaledVector(this.voor(v1), this.v * dt);
-    const Q = this.R.ruimte; this.p.x = Q ? Q.klem(this.p.x, this.p.z, 1.9) : kl(this.p.x, -g, g); this.p.z = kl(this.p.z, -14, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2)); // blijft op elke schermmaat heel in beeld
-    for (const t of [-1, 1]) { const dx = this.p.x - t * 3.15, dz = this.p.z - 0.1, l = Math.hypot(dx, dz) || 1; if (l < 2.0) { this.p.x += dx / l * (2.0 - l); this.p.z += dz / l * (2.0 - l); } } // om de poten heen; er precies tussendoor past hij wel
+    const Q = this.R.ruimte, px = this.p.x, pz = this.p.z; this.p.x = Q ? Q.klem(this.p.x, this.p.z, 1.9) : kl(this.p.x, -g, g); this.p.z = kl(this.p.z, -14, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2)); // blijft op elke schermmaat heel in beeld
+    for (const t of [-1, 1]) { const dx = this.p.x - t * VOET.x, dz = this.p.z - VOET.z, l = Math.hypot(dx, dz) || 1; if (l < VOET.r) { this.p.x += dx / l * (VOET.r - l); this.p.z += dz / l * (VOET.r - l); } } // om de poten heen; er precies tussendoor past hij wel
     for (const q of this.R.tvs.kast) { const hb = q.k.b * S * q.s / 2 + 1.15, hd = q.k.d * S * q.s / 2 + 0.9, dx = this.p.x - q.mid.x, dz = this.p.z - q.mid.z;
       if (Math.abs(dx) < hb && Math.abs(dz) < hd) { const ux = hb - Math.abs(dx), uz = hd - Math.abs(dz); if (ux < uz) this.p.x += (dx < 0 ? -1 : 1) * ux; else this.p.z += (dz < 0 ? -1 : 1) * uz; } } // niet dwars door een kast
+    { const weg = Math.hypot(this.p.x - px, this.p.z - pz); if (weg > 1e-4) { this.v *= Math.max(0, 1 - weg / Math.max(1e-4, Math.abs(this.v) * dt) * 0.9); this.hangT = (this.hangT ?? 0) + dt * 2; } } // geduwd: vaart eruit, dan maalt hij niet tegen een voet aan
     this.afstand = this.v * dt; this.band += this.afstand + Math.abs(bocht) * dt * 0.42;
     this.dein.p.v += (-(this.v - was) / Math.max(dt, 1e-3) * 1.1 - this.dein.p.x * 150 - this.dein.p.v * 13) * dt; this.dein.p.x += this.dein.p.v * dt; // duikt bij optrekken en remmen
     this.dein.r.v += (-bocht * this.v * 0.26 - this.dein.r.x * 130 - this.dein.r.v * 12) * dt; this.dein.r.x += this.dein.r.v * dt;
@@ -468,8 +518,8 @@ export class Rups {
   schrijf(dt) {
     const b = this.b, R = this.R;
     // romp met vering
-    const w = b.rRomp; w.position.set(this.p.x, VLOER + ROMP.y * S + Math.max(0, this.dein.h.x) * 0.004, this.p.z);
-    w.quaternion.setFromEuler(e1.set(this.dein.p.x * 0.004, this.psi + this.draai, this.dein.r.x, 'YXZ'));
+    const w = b.rRomp, tu = this.tuim; w.position.set(this.p.x, VLOER + ROMP.y * S + Math.max(0, this.dein.h.x) * 0.004 + this.hoog, this.p.z);
+    w.quaternion.setFromEuler(e1.set(this.dein.p.x * 0.004 + (tu?.x ?? 0), this.psi + this.draai, this.dein.r.x + (tu?.z ?? 0), 'YXZ'));
     // rupsbandjes: wielen draaien, schoentjes lopen rond
     for (const [n, s] of KANT) {
       const sl = (n === 'L' ? 1 : 1) * this.band / ((BAND.r - 8) * S);
@@ -513,12 +563,15 @@ export class Rups {
     const o = v1.set(LENS.x * S, (LENS.y - ROMP.y) * S, ROMP.diep / 2 * S + 0.12).applyMatrix4(b.matrixWorld);
     this.straalP += (this.wilStraalP - this.straalP) * (1 - Math.exp(-dt * 3.2));
     const r = v2.set(0, Math.sin(this.straalP), Math.cos(this.straalP)).applyQuaternion(b.getWorldQuaternion(q1)).normalize(); // omlaag valt het beeld op de vloer, omhoog wordt het een zoeklicht
-    const val = r.y < -0.02 ? (VLOER + 0.02 - o.y) / r.y : 9, L = kl(val, 2.2, 9.5);
+    const sv = this.straalVlak; let val;
+    if (sv) { const dn = r.dot(sv.doekN), tn = v3.copy(sv.doekP).sub(o).dot(sv.doekN); val = Math.abs(dn) > 0.1 ? tn / dn : 9; }   // op het beamerscherm
+    else val = r.y < -0.02 ? (VLOER + 0.02 - o.y) / r.y : 9;
+    const L = kl(val, 2.2, sv ? 24 : 9.5);
     this.straalL += (L - this.straalL) * (1 - Math.exp(-dt * 4));
-    this.straal.position.copy(o); this.straal.quaternion.copy(q1).multiply((this.straal.q ??= new Q4()).setFromEuler(e1.set(this.straalP, 0, 0)));
+    this.straal.position.copy(o); this.straal.quaternion.copy(q1).multiply((this.straal.q ??= new Q4()).setFromEuler(e1.set(-this.straalP, 0, 0)));  // de kegel wijst dezelfde kant op als de gerekende straal
     this.straal.scale.set(this.straalL * 0.30, this.straalL * 0.30, this.straalL);
     this.straal.material.uniforms.uK.value = this.aan * (this.R.kalm ? 0.5 : 1); this.straal.material.uniforms.uT.value = this.t;
-    this.vlek.visible = r.y < -0.05; if (!this.vlek.visible) return;
+    this.vlek.visible = !sv && r.y < -0.05; if (!this.vlek.visible) return;
     v3.copy(o).addScaledVector(r, this.straalL); this.vlek.position.set(v3.x, VLOER + 0.016, v3.z);
     this.vlek.scale.set(this.straalL * 0.62, this.straalL * 0.92, 1); this.vlek.rotation.z = -(this.psi + this.draai);
     const u = this.vlek.material.uniforms; u.uK.value = this.aan * 0.9 * (this.inStraal ? 0.45 : 1); u.uT.value = this.t; u.uDia.value = this.dia; // schaduw van het maatje valt op de dia
