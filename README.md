@@ -14,13 +14,14 @@ Open de pagina via een server. Dubbelklikken op `index.html` werkt niet.
 
 Zie `tekens/LEESMIJ.txt`.
 
-## Televisies
+## Portfolio op de televisies
 
-Zes schermen links van de robot (`tvs.js`), nummer 0 tot en met 5. Een eigen beeld, video of canvas op een scherm:
+`portfolio.js` zegt welke site op welk scherm staat (0 tot en met 5) en waar het beeld stilstaat. De beelden staan in `portfolio/`: een lange strook van 720 breed, hoogstens 4096 hoog.
+
+Site vernieuwd? Vervang de strook en pas zo nodig de stops aan. `null` als beeld zet het scherm terug op zijn eigen programma:
 
 ```js
-toneel.robot.tvs.zet(0, afbeelding);  // vult het glas, randen vallen weg (verhouding ongeveer 4:3)
-toneel.robot.tvs.zet(0, null);        // terug naar het eigen programma
+toneel.robot.tvs.zet(0, null);
 ```
 
 ## Live zetten

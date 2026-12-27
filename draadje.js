@@ -201,9 +201,11 @@ export class Draadje {
     else if (s === 1) { Z.oog = v > 6 ? 'suf' : 'gewoon'; Z.kopP = v > 6 ? 0.22 * glad((v - 6) / 3) : 0; } // testbeeld, valt bijna in slaap
     else if (s === 2) { Z.kopR = 0.2 * Math.sin(t * 0.7); Z.oog = 'blij'; Z.leunP = 0.12; }
     else if (s === 4) { Z.kopR = 0.3 * Math.sin(t * 3.1); Z.leunR = 0.1 * Math.sin(t * 3.1); }
+    else if (s > 9 && d.nr === 0 && v % 9 > 6.5) { Z.oog = 'blij'; Z.L = Z.E = 'vang'; Z.armW = 0.35 * Math.sin(t * 15); } // nootjes!
+    else if (s > 9 && d.nr === 3) { Z.oog = 'blij'; Z.kopR = 0.22 * Math.sin(t * 1.1); Z.leunR = 0.08 * Math.sin(t * 1.1); } // wiegt mee met de bloemen
     else { Z.leunP = 0.16; Z.kopP = 0.08 * Math.sin(t * 0.8); Z.oog = v % 6 < 4.5 ? 'gewoon' : 'schrik'; }
     d.wijst = w > 9 && w < 11.6; if (d.wijst) { Z.kijkV = this.R.oog; Z.oog = 'blij'; Z.L = 'duw'; Z.E = 'zwaai'; Z.armW = 0.3 * Math.sin(t * 13); } // kijk dan!
-    if (w > d.stoorT && !d.gestoord && !q.u.uEigen.value) { d.gestoord = 1; T.storing(d.nr); }
+    if (w > d.stoorT && !d.gestoord && T.actief < 0) { d.gestoord = 1; T.storing(d.nr); }
     if (w > d.blijf && d.o === 'kijk' && v > 2 && T.actief < 0) { d.nr = undefined; this.begin(r() < 0.5 ? 'dans' : 'loop'); if (q.soort === 0) T.wissel(q.i); }
   }
   /* ---------- vallen en opstaan ---------- */
