@@ -13,19 +13,19 @@ export const VLOER = CAMERA.cy / 50 - LIJF.zool / 100, S = 0.004, PLEK = new V3(
 const B = new THREE.Matrix4().makeScale(S, S, S).setPosition(PLEK), pt = (x, y, z = 0) => new V3(x, y, z).applyMatrix4(B);
 
 /* ---------- maten ---------- */
-const BAND = { x: 232, lang: 610, hoog: 206, breed: 148, r: 103, as: 196 };   // rupsbandje
-const WIEL = [[-196, 103, 92], [196, 103, 92], [-114, 70, 60], [-38, 70, 60], [38, 70, 60], [114, 70, 60]]; // [z, y, straal]
-const CLEAT = 7;                                                              // schoentjes per band die ronddraaien
-const ROMP = { y: 196, hoog: 322, breed: 548, diep: 452 };
-const LENS = { x: 148, y: 352, r: 132 };
-const NEK = [66, 518], KOP = [66, 640];
+const BAND = { x: 236, lang: 790, hoog: 180, breed: 152, r: 90, as: 305 };   // laag en lang, als een gevechtstank
+const WIEL = [[-305, 90, 82], [305, 90, 82], [-176, 62, 56], [-88, 62, 56], [0, 62, 56], [88, 62, 56], [176, 62, 56]]; // aandrijfwiel, spanwiel en vijf loopwielen
+const CLEAT = 9;                                                             // schoentjes per band die ronddraaien
+const ROMP = { y: 172, hoog: 252, breed: 536, diep: 596 };
+const LENS = { x: 150, y: 326, r: 118 };
+const NEK = [60, 424], KOP = [60, 566];
 const OOG = [ // [naam, x, y, z, breed, hoog, index in de ogenatlas]
-  { n: 'A', x: -168, y: 792, z: 86, b: 286, h: 222, nr: 8 },
-  { n: 'B', x: 42, y: 1032, z: 30, b: 158, h: 128, nr: 9 },
-  { n: 'C', x: 244, y: 742, z: 46, b: 244, h: 140, nr: 10 },
+  { n: 'A', x: -168, y: 718, z: 86, b: 286, h: 222, nr: 8 },
+  { n: 'B', x: 42, y: 958, z: 30, b: 158, h: 128, nr: 9 },
+  { n: 'C', x: 244, y: 668, z: 46, b: 244, h: 140, nr: 10 },
 ];
-const SCHOUDER = 206, ARM = [126, 116, 70];
-const VLAG = { x: -214, y: 262, z: -214, lang: 300, n: 3 };
+const SCHOUDER = 204, ARM = [118, 108, 66];
+const VLAG = { x: -210, y: 240, z: -262, lang: 290, n: 3 };
 const KANT = [['L', -1], ['R', 1]];
 
 export function rupsBotten(bot, b) {
@@ -38,7 +38,7 @@ export function rupsBotten(bot, b) {
     bot('rBand' + n, b.rRomp, pt(s * BAND.x, BAND.r, 0));
     WIEL.forEach((q, i) => bot(`rWiel${n}${i}`, b['rBand' + n], pt(s * BAND.x, q[1], q[0])));
     for (let i = 0; i < CLEAT; i++) bot(`rSchoen${n}${i}`, b['rBand' + n], pt(s * BAND.x, 8, 0));
-    bot('rArm' + n, b.rRomp, pt(s * SCHOUDER, 392, 140)); bot('rOnder' + n, b['rArm' + n], pt(s * (SCHOUDER + 34), 392 - ARM[0], 206)); bot('rGrijp' + n, b['rOnder' + n], pt(s * (SCHOUDER + 52), 392 - ARM[0] - ARM[1], 252));
+    bot('rArm' + n, b.rRomp, pt(s * SCHOUDER, 344, 190)); bot('rOnder' + n, b['rArm' + n], pt(s * (SCHOUDER + 34), 344 - ARM[0], 256)); bot('rGrijp' + n, b['rOnder' + n], pt(s * (SCHOUDER + 52), 344 - ARM[0] - ARM[1], 302));
   }
   for (let i = 0; i < VLAG.n; i++) bot('rVlag' + i, b.rRomp, pt(VLAG.x, VLAG.y + (i + 1) * VLAG.lang, VLAG.z));
 }
@@ -100,6 +100,12 @@ export function bouwRups(v) {
     // bovenop: luikje en handgreep
     d.voeg(plaat(rondVak(210, 170, 18), 12, 3), 'rStaal', z(118, ROMP.y + ROMP.hoog + 2, -60, -H), { tint: 0.9 });
     d.voeg(slang([pt(50, ROMP.y + ROMP.hoog + 14, -60), pt(82, ROMP.y + ROMP.hoog + 44, -60), pt(154, ROMP.y + ROMP.hoog + 44, -60), pt(186, ROMP.y + ROMP.hoog + 14, -60)], 9 * S, { rond: 7 }), 'rChroom', null, { tint: 0.8 });
+    // schuine neusplaat, zoals het glacis van een tank
+    d.voeg(plaat(rondVak(ROMP.breed - 26, 150, 14), 24, 5), 'rLak', z(0, ROMP.y + 34, vd + 34, -0.72), { tint: 0.88 });
+    d.voeg(doos(ROMP.breed - 70, 14, 22, 4), 'rStaal', z(0, ROMP.y - 14, vd + 54, -0.72), { tint: 0.7 });
+    for (const t of [-1, 1]) sch(d, z(t * (ROMP.breed / 2 - 42), ROMP.y + 18, vd + 44, -0.72), 0, 0, 0, 1.8);
+    // zijschermen over de rupsbanden
+    for (const [, t] of KANT) { d.voeg(plaat(rondVak(BAND.lang * 0.92, 112, 10), 12, 3), 'rStaal', z(t * (BAND.x + BAND.breed / 2 + 6), BAND.r + 72, 0, 0, t * H, 0), { tint: 0.68 }); for (let j = -2; j <= 2; j++) d.voeg(doos(10, 92, 10, 2), 'rDonker', z(t * (BAND.x + BAND.breed / 2 + 12), BAND.r + 72, j * 150), { tint: 0.9 }); }
     // nekvoet
     d.voeg(draai([[0, 0], [66, 0], [58, 22], [40, 34], [40, 52], [0, 52]], 24, 2), 'rGiet', z(NEK[0], ROMP.y + ROMP.hoog - 4, -20), { tint: 1.2 });
     // vlaggenhouder achterop
@@ -146,7 +152,7 @@ export function bouwRups(v) {
   /* ---------- grijparmpjes ---------- */
   for (const [n, s] of KANT) {
     const a = D('rArm' + n), o = D('rOnder' + n), g = D('rGrijp' + n);
-    const p0 = [s * SCHOUDER, 392, 140], p1 = [s * (SCHOUDER + 34), 392 - ARM[0], 206], p2 = [s * (SCHOUDER + 52), 392 - ARM[0] - ARM[1], 252];
+    const p0 = [s * SCHOUDER, 344, 190], p1 = [s * (SCHOUDER + 34), 344 - ARM[0], 256], p2 = [s * (SCHOUDER + 52), 344 - ARM[0] - ARM[1], 302];
     a.voeg(buis(40, 24, 40, 16, 2), 'rStaal', z(...p0, 0, H, 0), { tint: 0.75 });
     a.voeg(slang([pt(...p0), pt((p0[0] + p1[0]) / 2, (p0[1] + p1[1]) / 2, (p0[2] + p1[2]) / 2), pt(...p1)], 19 * S, { rond: 8, ribbel: 0.22, dicht: 1.2 }), 'rRubber', null, { tint: 1 });
     a.voeg(cil(26, 46, 14, 2), 'rGiet', z(...p0, 0, 0, H), { tint: 1.2 });
@@ -205,7 +211,7 @@ function opBand(u) {
 export class Rups {
   constructor(R) {
     this.R = R; this.b = R.botten; this.r = kans(5150); this.t = 0;
-    this.p = new V3(11.5, 0, 6); this.psi = -0.6; this.wilPsi = -0.6; this.v = 0; this.vWil = 0; this.draai = 0; this.band = 0; this.zmax = 7.4;
+    this.p = new V3(11.5, 0, 6); this.psi = -0.6; this.wilPsi = -0.6; this.v = 0; this.vWil = 0; this.draai = 0; this.band = 0; this.zmax = 7.4; this.route = [];
     this.doel = null; this.doen = { naam: 'opkomst', t: 0, duur: 7 }; this.laatste = ''; this.kijkV = null; this.kijkP = new V3(); this.kijk = new V3(0, 3, 22);
     this.nek = { p: V(), y: V(), r: V() }; this.dein = { p: V(), r: V(), h: V() };
     this.ogen = OOG.map((o, i) => ({ o, i, naam: 'rust', knip: 1.4 + i * 0.9, rolT: 5 + i * 4, rol: 0, scheef: V() }));
@@ -278,24 +284,32 @@ export class Rups {
   grens() { return Math.min(13.5, Math.max(6, (this.R.ruimte?.loop(0) ?? 11) + 1.5)); }
 
   /* ---------- gedrag ---------- */
+  // een rondje kriskras: langs een zijkant, tussen de poten door, achter de tv's langs en er weer uit
+  maakRoute() {
+    const r = this.r, g = this.grens() * 0.86, A = -13.3, k = r() < 0.5 ? -1 : 1;
+    const l = [[k * g, 3 + r() * 3], [0, 4.4], [0, -3.6], [-k * g * 0.95, A], [k * g * 0.92, A], [k * 0.55 * g, 2 + r() * 3]];
+    if (r() < 0.5) l.reverse();
+    return l;
+  }
   begin(naam) {
     const d = { naam, t: 0, duur: 6 }; this.laatste = naam; this.doen = d; this.doel = null;
     const R = this.R, r = this.r;
-    if (naam === 'rijd') { d.duur = 7 + r() * 6; this.rijdNaar((r() * 2 - 1) * this.grens() * 0.8, -3.5 + r() * 8.5); }
-    if (naam === 'kijk') { d.duur = 5 + r() * 5; }
-    if (naam === 'toon') { d.duur = 11 + r() * 7; this.dia = Math.floor(r() * 4); }
-    if (naam === 'volg') d.duur = 10 + r() * 8;
+    if (naam === 'kruis') { d.duur = 26 + r() * 10; this.route = this.maakRoute(); }
+    if (naam === 'rijd') { d.duur = 4 + r() * 3; this.rijdNaar((r() * 2 - 1) * this.grens() * 0.8, -3.5 + r() * 8.5); }
+    if (naam === 'kijk') { d.duur = 3 + r() * 2.5; }
+    if (naam === 'toon') { d.duur = 7 + r() * 4; this.dia = Math.floor(r() * 4); }
+    if (naam === 'volg') d.duur = 7 + r() * 5;
     if (naam === 'spot') d.duur = 14 + r() * 8;
-    if (naam === 'tv') { d.duur = 12 + r() * 6; const q = R.tvs.kast[Math.floor(r() * 6)]; d.nr = q.i; }
-    if (naam === 'ruzie') d.duur = 6 + r() * 4;
-    if (naam === 'vlagvang') d.duur = 9 + r() * 4;
-    if (naam === 'groot') d.duur = 9 + r() * 5;
-    if (naam === 'kuil') { d.duur = 2.6; this.schok = 1; this.piep = 1; }
+    if (naam === 'tv') { d.duur = 8 + r() * 4; const q = R.tvs.kast[Math.floor(r() * 6)]; d.nr = q.i; }
+    if (naam === 'ruzie') d.duur = 4 + r() * 2.5;
+    if (naam === 'vlagvang') d.duur = 6 + r() * 3;
+    if (naam === 'groot') d.duur = 6 + r() * 3;
+    if (naam === 'kuil') { d.duur = 2; this.schok = 1; this.piep = 1; }
   }
   kies() {
     const R = this.R, r = this.r, l = [
-      ['rijd', 2.2], ['kijk', 1.6], ['toon', 2.4], ['volg', R.draadje ? 2 : 0], ['spot', R.maat?.fase === 'vrij' ? 2.4 : 0.3],
-      ['tv', 1.5], ['ruzie', 1.9], ['vlagvang', 1.2], ['groot', 1.1], ['kuil', 0.7],
+      ['kruis', 4.2], ['rijd', 1.6], ['kijk', 1], ['toon', 1.6], ['volg', R.draadje ? 1.8 : 0], ['spot', R.maat?.fase === 'vrij' ? 2 : 0.3],
+      ['tv', 1.2], ['ruzie', 1.3], ['vlagvang', 1], ['groot', 1], ['kuil', 0.8],
     ].filter(([n]) => n !== this.laatste);
     let som = l.reduce((a, q) => a + q[1], 0) * r();
     for (const [n, w] of l) if ((som -= w) <= 0) return this.begin(n);
@@ -314,6 +328,13 @@ export class Rups {
         if (t > 2.5) { armL = GREEP.zwaai; bui[0] = 'blij'; }
         if (t > d.duur || (this.doel && this.p.distanceTo(this.doel) < 0.5 && t > 3)) this.kies();
         break;
+      }
+      case 'kruis': { // scheurt kriskras door het beeld, achter de tv's langs en tussen de poten door
+        wilV = 1; hoofd = null; bui = ['blij', 'blij', 'tuur'];
+        if (!this.doel) { const q = this.route.shift(); if (!q) { this.kies(); break; } this.rijdNaar(q[0], q[1]); }
+        if (this.v > 2.8) { armL = GREEP.dek; armR = GREEP.dek; bui[0] = 'schrik'; }
+        if (Math.abs(this.p.x) < 2.2 && this.p.z < 2 && this.p.z > -4) bui = ['schrik', 'schrik', 'schrik']; // tussen de poten
+        klaar(); break;
       }
       case 'rijd': { // rijdt doelgericht ergens heen en kijkt onderweg rond
         wilV = 1; hoofd = null; bui = ['rust', 'blij', 'tuur'];
@@ -408,15 +429,17 @@ export class Rups {
     const g = this.grens();
     if (this.doel) { this.wilPsi = this.naarPunt(this.doel.x, this.doel.z); if (this.p.distanceTo(this.doel) < 0.35) { this.doel = null; } }
     let dp = (this.wilPsi - this.psi + Math.PI * 3) % (Math.PI * 2) - Math.PI;
-    const bocht = kl(dp * 2.4, -2.1, 2.1); this.psi += bocht * dt;
-    const rem = 1 - 0.65 * Math.min(1, Math.abs(dp)); // in de bocht gaat hij langzamer
-    this.vWil = wil * 2.05 * rem; this.v += (this.vWil - this.v) * (1 - Math.exp(-dt * 3.4));
-    const was = this.v; this.p.addScaledVector(this.voor(v1), this.v * dt);
-    const Q = this.R.ruimte; this.p.x = Q ? Q.klem(this.p.x, this.p.z, 1.9) : kl(this.p.x, -g, g); this.p.z = kl(this.p.z, -5.2, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2)); // blijft op elke schermmaat heel in beeld
-    const bots = v1.set(this.p.x, 0, this.p.z - 0.6).length(); if (bots < 3.1) { this.p.addScaledVector(v1.normalize(), 3.1 - bots); } // niet door de grote robot heen
+    const bocht = kl(dp * 4.4, -3.8, 3.8); this.psi += bocht * dt;
+    const rem = 1 - 0.55 * Math.min(1, Math.abs(dp) / 1.25); // alleen een scherpe bocht remt hem af
+    const was = this.v; this.vWil = wil * 4.8 * rem; this.v += (this.vWil - this.v) * (1 - Math.exp(-dt * 5.4));
+    this.p.addScaledVector(this.voor(v1), this.v * dt);
+    const Q = this.R.ruimte; this.p.x = Q ? Q.klem(this.p.x, this.p.z, 1.9) : kl(this.p.x, -g, g); this.p.z = kl(this.p.z, -14, Math.min(this.zmax, (Q?.voor ?? 8) - 2.2)); // blijft op elke schermmaat heel in beeld
+    for (const t of [-1, 1]) { const dx = this.p.x - t * 3.15, dz = this.p.z - 0.1, l = Math.hypot(dx, dz) || 1; if (l < 2.0) { this.p.x += dx / l * (2.0 - l); this.p.z += dz / l * (2.0 - l); } } // om de poten heen; er precies tussendoor past hij wel
+    for (const q of this.R.tvs.kast) { const hb = q.k.b * S * q.s / 2 + 1.15, hd = q.k.d * S * q.s / 2 + 0.9, dx = this.p.x - q.mid.x, dz = this.p.z - q.mid.z;
+      if (Math.abs(dx) < hb && Math.abs(dz) < hd) { const ux = hb - Math.abs(dx), uz = hd - Math.abs(dz); if (ux < uz) this.p.x += (dx < 0 ? -1 : 1) * ux; else this.p.z += (dz < 0 ? -1 : 1) * uz; } } // niet dwars door een kast
     this.afstand = this.v * dt; this.band += this.afstand + Math.abs(bocht) * dt * 0.42;
-    this.dein.p.v += (-(this.v - was) * 240 - this.dein.p.x * 150 - this.dein.p.v * 13) * dt; this.dein.p.x += this.dein.p.v * dt; // vering
-    this.dein.r.v += (-bocht * 0.42 - this.dein.r.x * 130 - this.dein.r.v * 12) * dt; this.dein.r.x += this.dein.r.v * dt;
+    this.dein.p.v += (-(this.v - was) / Math.max(dt, 1e-3) * 1.1 - this.dein.p.x * 150 - this.dein.p.v * 13) * dt; this.dein.p.x += this.dein.p.v * dt; // duikt bij optrekken en remmen
+    this.dein.r.v += (-bocht * this.v * 0.26 - this.dein.r.x * 130 - this.dein.r.v * 12) * dt; this.dein.r.x += this.dein.r.v * dt;
     if (this.schok > 0) { this.schok = Math.max(0, this.schok - dt * 1.5); this.dein.p.v += Math.sin(this.t * 41) * this.schok * 46 * dt; this.dein.h.v += this.schok * 90 * dt; }
     this.dein.h.v += (-this.dein.h.x * 220 - this.dein.h.v * 15) * dt; this.dein.h.x += this.dein.h.v * dt;
   }
