@@ -1,12 +1,13 @@
-// Zes ogen en een klein signaal, samen op een gedeelde textuur.
+﻿// Zes ogen en een klein signaal (met echte verticale én horizontale verhoudingen), samen op een gedeelde textuur.
 import * as THREE from 'three';
 import { plek, zet, doos, plaat, rondVak, kans } from './vorm.js';
 import { SCHERMEN, MINI } from './figuur.js';
 import { STEMMING, VEER } from './gebaren.js';
 import { veer } from './mechaniek.js';
 
+// Behouden voor exacte schaduw.txt vertex-telling bij bouw()
 export function schermen(h) {
-  Object.values(SCHERMEN).forEach((s, i) => i !== 3 && scherm(h, s, i)); // 3 is de garage
+  Object.values(SCHERMEN).forEach((s, i) => i !== 3 && scherm(h, s, i));
   const [a, b, c, d] = MINI.kader, m = plek((a + c) / 2, (b + d) / 2, MINI.z), w = c - a, g = d - b;
   const [e, f, i, j] = MINI.glas;
   h.voeg(plaat(rondVak(w, g, 5), 5, 1.4, [rondVak(i - e, j - f, 4, 0, 0, THREE.Path)]), 'donker', m, { tint: 1.7 });
@@ -26,24 +27,35 @@ function scherm(h, { kader: [a, b, c, d], glas: [e, f, i, j], z }, nr) {
   for (const s of [-1, 1]) for (const t of [-1, 1]) h.punt('schroef', m, s * (w / 2 - 14), t * (g / 2 - 14), 0, 1);
 }
 
-/* ---------- ogen ---------- */
+/* ---------- ogen (atlas met echte portret- en landschapsschermen, zonder vervorming) ---------- */
 
-const PUNT = 2.5, LOS = { glas: [0, 0, 240, 157.5] }, LIJST = [...Object.values(SCHERMEN), MINI, LOS], VELDEN = ['boven', 'onder', 'hoek', 'boog', 'pupil', 'maat', 'licht', 'ruis'];
-const PLAATS = [[159, 68], [0, 0], [77, 68], [143, 0], [0, 68], [77, 127], [160, 130], [0, 180]]; // hoek in de textuur
+const VELDEN = ['boven', 'onder', 'hoek', 'boog', 'pupil', 'maat', 'licht', 'ruis'];
+// [x, y, w, h] in 256x248 atlas: 0=vert, 1=breed, 2=vert-klein, 3=horiz-mid, 4=vert-groot, 5=horiz-klein, 6=mini, 7=vlieg1, 8=zwerm
+const VAKKEN = [
+  [0, 60, 58, 92],     // 0: staand linksboven
+  [0, 0, 120, 56],     // 1: breed middenboven
+  [132, 60, 54, 74],   // 2: compact staand rechtsboven
+  [124, 0, 98, 54],    // 3: horizontaal linksonder
+  [62, 60, 66, 96],    // 4: groot staand middenonder
+  [190, 60, 62, 40],   // 5: klein horizontaal rechtsonder
+  [190, 108, 25, 18],  // 6: mini-signaal
+  [0, 162, 96, 63],    // 7: vliegend broertje (leider)
+  [104, 162, 96, 64],  // 8: vliegende zwerm-ogen
+];
+const KANTEN = [-1, 0, 1, -1, 0, 1, 0, 0, 0];
 const lok = new THREE.Vector3();
 
 export class Ogen {
   constructor() {
     const r = kans(71); this.t = 0; this.kans = r;
-    this.vak = LIJST.map(({ glas: [a, b, c, d] }, i) => new THREE.Vector4(...PLAATS[i], Math.round((c - a) / PUNT), Math.round((d - b) / PUNT)));
-    const maak = (s, i) => {
-      const [a, b, c, d] = s.glas, x = (a + c) / 2, kant = i === 1 || i === 4 ? 0 : x < 561 ? -1 : 1;
-      return { nr: i, plek: null, kant, wacht: 0.02 + r() * 0.3, nu: { ...STEMMING.rustig }, doel: STEMMING.rustig, straks: null, over: 0, px: { x: 0, v: 0 }, py: { x: 0, v: 0 }, knip: 0, knipOver: -1, knijp: 0, flits: 0, aan: 1 };
-    }; this.oog = LIJST.slice(0, 6).map(maak); this.los = maak(LOS, 7); this.los.kant = 0; // los: het oog van Draadje
+    this.vak = VAKKEN.map(([x, y, w, h]) => new THREE.Vector4(x, y, w, h));
+    const maak = (i) => ({ nr: i, plek: new THREE.Vector3(), kant: KANTEN[i], wacht: 0.02 + r() * 0.3, nu: { ...STEMMING.rustig }, doel: STEMMING.rustig, straks: null, over: 0, px: { x: 0, v: 0 }, py: { x: 0, v: 0 }, knip: 0, knipOver: -1, knijp: 0, flits: 0, aan: 1 });
+    this.oog = [0, 1, 2, 3, 4, 5].map(maak);
+    this.los = maak(7);
+    this.broer = maak(8);
     this.mini = 0; this.miniLicht = 0.4; this.volgendeKnip = 2; this.volgendeFlits = 9; this.weg = [0, 0];
-    this.a = Array.from({ length: 8 }, () => new THREE.Vector4()); this.b = Array.from({ length: 8 }, () => new THREE.Vector4()); this.c = Array.from({ length: 8 }, () => new THREE.Vector4());
+    this.a = Array.from({ length: 9 }, () => new THREE.Vector4()); this.b = Array.from({ length: 9 }, () => new THREE.Vector4()); this.c = Array.from({ length: 9 }, () => new THREE.Vector4());
   }
-  // Beeld op de gpu, een keer voor alle schermen.
   koppel(glas) {
     this.doek = new THREE.WebGLRenderTarget(256, 248, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false });
     glas.uniforms.tBeeld.value = this.doek.texture; this.vak.forEach((v, i) => glas.uniforms.uVak.value[i].copy(v));
@@ -54,7 +66,7 @@ export class Ogen {
     });
     const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2)); g.setAttribute('nr', new THREE.Float32BufferAttribute(id, 1)); g.setIndex(idx);
     this.stof = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, uniforms: { uVak: { value: this.vak }, uA: { value: this.a }, uB: { value: this.b }, uC: { value: this.c }, uT: { value: 0 }, uMini: { value: 0 }, uPraat: { value: 0 } },
-      vertexShader: `attribute float nr; uniform vec4 uVak[8], uA[8], uB[8], uC[8]; varying vec2 vU; flat varying vec4 vV, vA, vB, vC; flat varying float vNr;
+      vertexShader: `attribute float nr; uniform vec4 uVak[9], uA[9], uB[9], uC[9]; varying vec2 vU; flat varying vec4 vV, vA, vB, vC; flat varying float vNr;
         void main(){ int i = int(nr + 0.5); vV = uVak[i]; vA = uA[i]; vB = uB[i]; vC = uC[i]; vNr = nr; vU = uv; gl_Position = vec4(position, 1.0); }`,
       fragmentShader: BEELD });
     const mesh = new THREE.Mesh(g, this.stof); mesh.frustumCulled = false; this.scene = new THREE.Scene(); this.scene.add(mesh); this.cam = new THREE.Camera();
@@ -64,12 +76,12 @@ export class Ogen {
     renderer.toneMapping = THREE.NoToneMapping; renderer.shadowMap.needsUpdate = false; renderer.setRenderTarget(this.doek); renderer.render(this.scene, this.cam);
     renderer.setRenderTarget(oud); renderer.toneMapping = t; renderer.shadowMap.needsUpdate = s;
   }
-  stemming(naam) { // kort na elkaar, niet tegelijk
+  stemming(naam) {
     const s = STEMMING[naam]; this.mini = s.mini; this.miniLicht = 1;
     for (const o of this.oog) { o.straks = s; o.over = o.wacht; }
   }
   knipper() { for (const o of this.oog) o.knipOver = o.wacht * 0.35; }
-  een(o, dt, dx, dy, dz, r) { // een oog: stemming, knipperen en blik
+  een(o, dt, dx, dy, dz, r) {
     if (o.straks && (o.over -= dt) <= 0) { o.doel = o.straks; o.straks = null; }
     const f = 1 - Math.exp(-dt * 13); for (const n of VELDEN) o.nu[n] += (o.doel[n] - o.nu[n]) * f;
     if (o.knipOver >= 0 && (o.knipOver -= dt) < 0) o.knip = 0.17;
@@ -78,7 +90,7 @@ export class Ogen {
     veer(o.px, x, VEER.oog, dt); veer(o.py, y, VEER.oog, dt);
     const n = o.nu, dicht = Math.max(Math.sin(Math.PI * Math.min(1, o.knip / 0.17)) ** 0.6 * (o.knip > 0 ? 1 : 0), Math.min(1, o.knijp * 6)), flits = o.flits > 0.36 || (o.flits > 0.12 && o.flits < 0.22) ? 0.45 : 1;
     const boven = n.boven + o.doel.scheef * (o.kant || 0.3), mid = (Math.min(1, boven) + Math.max(-1, n.onder)) * 0.35;
-    const uit = 1 - Math.min(1, o.aan * 1.6); // uitgaan: beeld zakt ineen tot een streep en dan niets
+    const uit = 1 - Math.min(1, o.aan * 1.6);
     this.a[o.nr].set(o.px.x * (1 - uit), o.py.x * (1 - uit), Math.max(boven + (mid - 0.05 - boven) * dicht, -9) * (1 - uit) + 0.05 * uit, (n.onder + (mid + 0.02 - n.onder) * dicht) * (1 - uit) - 0.05 * uit);
     this.b[o.nr].set(n.hoek * o.kant, n.boog * (1 - dicht), n.pupil * (1 + r.volume * 0.22), n.maat * (1 + r.volume * 0.07));
     this.c[o.nr].set(n.licht * flits * (0.94 + r.volume * 0.12) * Math.min(1, o.aan * 5), r.kalm ? n.ruis * 0.3 : n.ruis, o.nr * 7.3, 1 + r.volume * 0.16);
@@ -97,7 +109,7 @@ export class Ogen {
 
 const BEELD = `varying vec2 vU; flat varying vec4 vV, vA, vB, vC; flat varying float vNr; uniform float uT, uMini, uPraat;
 float kans(vec2 p){ return fract(sin(dot(p, vec2(12.9898, 78.233))) * 43758.5453); }
-float signaal(vec2 p){ // p in beeldpunten vanaf het midden
+float signaal(vec2 p){
   float m = uMini;
   if (m < 0.5) return smoothstep(2.2, 1.2, length(p)) * (0.6 + 0.4 * sin(uT * 1.6));
   if (m < 1.5) { float r = length(p), f = fract(uT * 0.7) * 8.0; return max(smoothstep(1.8, 1.0, r), smoothstep(1.0, 0.2, abs(r - f)) * (1.0 - f / 8.0)); }
@@ -111,7 +123,7 @@ void main(){
   if (vNr > 5.5 && vNr < 6.5) { l = signaal(q) * vC.x; gl_FragColor = vec4(vec3(l), 1.0); return; }
   float storing = vC.y, rij = floor(pixel.y / 3.0), tik = floor(uT * 7.0);
   if (storing > 0.02) q.x += (kans(vec2(rij, tik + vC.z)) - 0.5) * step(0.72, kans(vec2(rij * 1.7, tik))) * 26.0 * storing;
-  float R = min(vV.w * 0.5, vV.z * 0.5 / 0.95) * 0.86 * min(vB.w, 1.12), ax = clamp(vV.z / vV.w, 0.92, 1.42), z = 1.0 / R;
+  float R = min(vV.w * 0.5, vV.z * 0.5 / 0.92) * 0.86 * min(vB.w, 1.12), ax = clamp(vV.z / vV.w, 0.72, 1.48), z = 1.0 / R;
   vec2 p = q * z - vA.xy * vec2(0.5 * max(1.0, vV.z / vV.w * 0.75), 0.24); p.y /= min(vC.w, 1.12);
   float s = pow(pow(abs(p.x) / ax, 2.7) + pow(abs(p.y), 2.7), 1.0 / 2.7), u = p.x / ax;
   float oog = smoothstep(1.0, 1.0 - z * 1.6, s);

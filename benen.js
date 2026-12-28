@@ -71,13 +71,16 @@ export function beenRust(s) {
 }
 const kader = (u, as) => { const y = u.clone().negate(), x = as.clone().addScaledVector(y, -as.dot(y)).normalize(); return new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, new THREE.Vector3().crossVectors(x, y))); };
 // Voet staat vast in de wereld, heup en knie lossen het op. Knie wijst naar voren.
+const OP_Y = new THREE.Vector3(0, 1, 0), VOOR_Z = new THREE.Vector3(0, 0, 1), X_AS = new THREE.Vector3(1, 0, 0);
 export class Been {
-  constructor(b, n, s) { const r = (this.r = beenRust(s)); this.b = [b['dij' + n], b['scheen' + n], b['voet' + n]]; this.heup = b.heup; this.q0 = [kader(r.u, r.as).invert(), kader(r.w, r.as).invert()]; this.voet = r.E.clone(); this.los = r.A.clone().sub(b.heup.userData.rust); this.rek = 0; }
+  constructor(b, n, s) { const r = (this.r = beenRust(s)); this.b = [b['dij' + n], b['scheen' + n], b['voet' + n]]; this.heup = b.heup; this.q0 = [kader(r.u, r.as).invert(), kader(r.w, r.as).invert()]; this.voet = r.E.clone(); this.rust = r.E.clone(); this.los = r.A.clone().sub(b.heup.userData.rust); this.rek = 0; this.yaw = 0; this.tilt = 0; }
   stap() {
     const r = this.r, A = this.los.clone().applyMatrix4(this.heup.matrixWorld), d = this.voet.clone().sub(A), max = (r.l1 + r.l2) * 0.9995, l = Math.min(max, d.length()); this.rek = d.length() / max; const ri = d.normalize();
-    const c = Math.max(-1, Math.min(1, (r.l1 * r.l1 + l * l - r.l2 * r.l2) / (2 * r.l1 * l))), pool = new THREE.Vector3().crossVectors(ri, r.as).negate(); if (pool.z < 0) pool.negate(); pool.addScaledVector(ri, -pool.dot(ri)).normalize();
-    const K = A.clone().addScaledVector(ri, r.l1 * c).addScaledVector(pool, r.l1 * Math.sqrt(1 - c * c)), as = new THREE.Vector3().crossVectors(pool, ri).normalize(); if (as.x < 0) as.negate();
+    const yq = new THREE.Quaternion().setFromAxisAngle(OP_Y, this.yaw), ras = r.as.clone().applyQuaternion(yq), voor = VOOR_Z.clone().applyQuaternion(yq);
+    const c = Math.max(-1, Math.min(1, (r.l1 * r.l1 + l * l - r.l2 * r.l2) / (2 * r.l1 * l))), pool = new THREE.Vector3().crossVectors(ri, ras).negate(); if (pool.dot(voor) < 0) pool.negate(); pool.addScaledVector(ri, -pool.dot(ri)).normalize();
+    const K = A.clone().addScaledVector(ri, r.l1 * c).addScaledVector(pool, r.l1 * Math.sqrt(1 - c * c)), as = new THREE.Vector3().crossVectors(pool, ri).normalize(); if (as.dot(ras) < 0) as.negate();
     const ouder = this.heup.getWorldQuaternion(new THREE.Quaternion()), q1 = kader(K.clone().sub(A).normalize(), as).multiply(this.q0[0]), q2 = kader(this.voet.clone().sub(K).normalize(), as).multiply(this.q0[1]);
-    this.b[0].quaternion.copy(ouder.invert().multiply(q1)); this.b[1].quaternion.copy(q1.clone().invert().multiply(q2)); this.b[2].quaternion.copy(q2.clone().invert());
+    const vq = yq.clone().multiply(new THREE.Quaternion().setFromAxisAngle(X_AS, this.tilt));
+    this.b[0].quaternion.copy(ouder.invert().multiply(q1)); this.b[1].quaternion.copy(q1.clone().invert().multiply(q2)); this.b[2].quaternion.copy(q2.clone().invert().multiply(vq));
   }
 }

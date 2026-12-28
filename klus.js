@@ -13,8 +13,8 @@ const VLOER = CAMERA.cy / 50 - LIJF.zool / 100;
 export const BOUTJE = new V3(172, 31, 166).applyMatrix4(naar(561, BORST.boven, 0, { pitch: -4 })); // schroef in de schildrand
 // plek en richting in rust, in de wereld. van: kant waar hij hangt (opzij, omhoog), zodat je hem ziet werken. veeg: halve maat van de beweging. naad: lasnaad.
 export const KLUS = {
-  lens:       { bot: 'scherpstel', p: [-3.23, 12.28, 1.52], n: [0, 0, 1], kop: 'doek', veeg: [0.12, 0.12], tempo: 5.5, van: [-1, 0.35], af: [0.5, 1.3], duur: 3.4, kijk: 'recht' },
-  scherm:     { bot: 'hoofd', p: [0.05, 10.75, 2.1], n: [0, 0, 1], kop: 'doek', veeg: [1.1, 0.5], tempo: 3.2, van: [0.25, 1], duur: 4.2, kijk: 'recht' },
+  lens:       { bot: 'scherpstel', p: [-3.23, 5.26, 1.54], n: [-0.08, 0.04, 1], kop: 'doek', veeg: [0.42, 0.36], tempo: 4.2, van: [-1, 0.35], af: [0.5, 1.3], duur: 3.6, kijk: 'recht' },
+  scherm:     { bot: 'hoofd', p: [0, 10.35, 2.15], n: [0, 0, 1], kop: 'doek', veeg: [1.4, 0.65], tempo: 3.2, van: [0.25, 1], duur: 4.2, kijk: 'recht' },
   ventilator: { bot: 'schouderL', p: [-3.84, 3.07, 1.36], n: [-0.12, 0.02, 1], kop: 'kwast', veeg: [0.3, 0.34], tempo: 8, van: [-1, 0.12], duur: 4, kijk: 'plek' },
   boutje:     { bot: 'losBoutje', p: [BOUTJE.x, BOUTJE.y, BOUTJE.z + 0.1], n: [0, 0.07, 1], kop: 'draai', van: [0.2, 1], duur: 3.4, kijk: 'plek' },
   schild:     { bot: 'plaat', p: [0, 0.35, 1.88], n: [0, 0.07, 1], kop: 'doek', veeg: [0.95, 0.8], tempo: 2.6, van: [1, -0.1], duur: 4.6, kijk: 'plek' },

@@ -4,6 +4,7 @@ import * as THREE from 'three';
 import { zet, doos, draai, cil, buis, moer, plaat, rondVak, veelhoek, slang, kans } from './vorm.js';
 import { CAMERA, LIJF } from './figuur.js';
 import { STEMMING } from './gebaren.js';
+import { bouwSchermKop } from './schermkop.js';
 
 const V3 = THREE.Vector3, Q4 = THREE.Quaternion, H = Math.PI / 2, kl = (x, a, b) => Math.max(a, Math.min(b, x)), mix = (a, b, t) => a + (b - a) * t, glad = t => { t = kl(t, 0, 1); return t * t * (3 - 2 * t); }, V = (x = 0) => ({ x, v: 0 });
 const veer = (o, doel, k, d, dt) => { o.v += (k * (doel - o.x) - d * o.v) * dt; o.x += o.v * dt; return o.x; };
@@ -96,13 +97,28 @@ export class Draadje {
     this.voet = KANT.map(([, s]) => ({ s, p: this.basis(s, new V3()), van: new V3(), hef: 0, q: new Q4(), houd: new V3(), naar: new V3(), uit: new V3() })); this.arm = KANT.map(([, s]) => ({ s, h: [V(0.05), V(0.36), V(0.35), V(0.5)], g: 0, wil: 0, op: new V3(), houd: new V3(), naar: new V3(), uit: new V3() }));
     this.kijk = new V3(0, 0, 30); this.oog = R.ogen.los; this.los = true; this.losT = 0; this.vonkT = 4; this.doen = { naam: 'opkomst', t: 0, duur: 30 }; this.doel = new V3(8.2, 0, 5.4); this.hand = null; this.gebaar = 'rust'; this.wacht = null; this.oud = []; this.muisT = 12;
     this.keten = Array.from({ length: DN }, () => ({ p: new V3(), o: new V3() })); this.nieuw = true;
-    const g = new THREE.PlaneGeometry(436, 284); g.setAttribute('merk', new THREE.Float32BufferAttribute([0, 7, 1, 0, 7, 1, 0, 7, 1, 0, 7, 1], 3)); g.applyMatrix4(zet(B, 0, 868, 152)); g.translate(...pt(...NEK).negate()); this.glas = new THREE.Mesh(g, R.mat?.glas); this.glas.frustumCulled = false; this.b.dHoofd.add(this.glas);
+    this.glas = new THREE.Group(); this.glas.visible = false;
+    // Verberg oude enkele schermkop in SkinnedMesh (schaduw.txt blijft 100% intact) en monteer 1-op-1 6-schermenkop met opklapbare projector!
+    for (const m of R.meshes ?? []) {
+      if (!m.isSkinnedMesh || !m.skeleton) continue;
+      const idx = new Set(); m.skeleton.bones.forEach((bo, i) => { if (bo.name === 'dHoofd' || bo.name === 'dSpriet') idx.add(i); });
+      if (!idx.size) continue;
+      const si = m.geometry.attributes.skinIndex, pos = m.geometry.attributes.position;
+      let hit = false;
+      for (let i = 0; i < si.count; i++) if (idx.has(si.getX(i)) || idx.has(si.getY(i))) { pos.setXYZ(i, 0, -99, 0); hit = true; }
+      if (hit) pos.needsUpdate = true;
+    }
+    this.kop6 = bouwSchermKop(R.mat, { variant: 'draadje', schaal: 0.00285, zaad: 31 });
+    this.kop6.groep.position.set(-22 * S, 213 * S + 0.02, 0);
+    this.b.dHoofd.add(this.kop6.groep);
+    this.b.dAnt.position.y += 0.10;
+    this.inAuto = false;
     this.vlek = new THREE.Mesh(new THREE.PlaneGeometry(6.4 * K, 4.4 * K), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: { uK: { value: 0.6 } }, vertexShader: 'varying vec2 v; void main(){ v = uv * 2.0 - 1.0; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }', fragmentShader: 'varying vec2 v; uniform float uK; void main(){ float a = max(0.0, 1.0 - length(v)); gl_FragColor = vec4(0.0, 0.0, 0.0, pow(a, 1.6) * uK); }' })); this.vlek.rotation.x = -H; this.vlek.renderOrder = 1; R.wortel.add(this.vlek);
   }
   basis(s, uit) { const c = Math.cos(this.psi), q = Math.sin(this.psi), x = s * 140 * S; return uit.set(this.p.x + c * x, VLOER, this.p.z - q * x); }
   voor(uit = new V3()) { return uit.set(Math.sin(this.psi), 0, Math.cos(this.psi)); }
   get valt() { return Math.abs(this.a) > 0.3; }
-  get bezig() { return ['val', 'plof', 'hand', 'klim'].includes(this.doen.naam) || !!this.hand; }
+  get bezig() { return ['val', 'plof', 'hand', 'klim', 'rijAuto'].includes(this.doen.naam) || !!this.hand; }
   hoofd(uit = new V3()) { return this.b.dHoofd.localToWorld(uit.set(-22 * S, 213 * S, 0)); }
   top(uit = new V3()) { return this.b.dAnt.localToWorld(uit.set(0, 132 * S, 0)); }
   // route om de grote voeten heen
@@ -110,20 +126,21 @@ export class Draadje {
   // echt vallen is zeldzaam; meestal redt hij het net
   ofVal(kant, o = {}) { if (this.valT < 0 && this.r() < 0.7) return this.begin('val', { kant, ...o }); return this.begin('wankel', { kant, ...o }); }
   begin(naam, o = {}) {
-    const r = this.r, oud = this.doen; if (this.klim > 0) { this.lucht = this.klim; this.klim = 0; this.vy = 0.5; } const d = (this.doen = { naam, t: 0, duur: 4, f: 0, s: r() < 0.5 ? -1 : 1, ...o }); this.doel = null; this.pad = []; this.snel = 1.75; this.zmax = 8.4; this.R.til[oud.s < 0 ? 'L' : 'R'] = 0; this.arm.forEach(a => { a.wil = 0; }); this.oud = [naam, ...this.oud].slice(0, 4);
-    const vast = { zwaai: 5.4, kortsluiting: 2.6, dut: 9, staart: 4.6, dans: 4.4, zoek: 7.5, stil: 12, volg: 8, wankel: 2.5, buiging: 4.6, tadaa: 2.6, hinkel: 6, zit: 9, vliegtuig: 7, muis: 8 }[naam]; if (vast) d.duur = vast;
+    const r = this.r, oud = this.doen; if (naam !== 'rijAuto' && this.inAuto) { this.inAuto = false; const it = this.R.voertuigen?.info('x5'); if (it) it.bezet = false; } if (this.klim > 0) { this.lucht = this.klim; this.klim = 0; this.vy = 0.5; } const d = (this.doen = { naam, t: 0, duur: 4, f: 0, s: r() < 0.5 ? -1 : 1, ...o }); this.doel = null; this.pad = []; this.snel = 1.75; this.zmax = 8.4; this.R.til[oud.s < 0 ? 'L' : 'R'] = 0; this.arm.forEach(a => { a.wil = 0; }); this.oud = [naam, ...this.oud].slice(0, 4);
+    const vast = { rijAuto: 999, zwaai: 5.4, kortsluiting: 2.6, dut: 9, staart: 4.6, dans: 4.4, zoek: 7.5, stil: 12, volg: 8, wankel: 2.5, buiging: 4.6, tadaa: 2.6, hinkel: 6, zit: 9, vliegtuig: 7, muis: 8, duwBroer: 2.5, geduwd: 2.6, tikBroer: 3.1, wachtBroer: 3.0 }[naam]; if (vast) d.duur = vast;
     if (naam === 'loop') { d.duur = 11; let x, z; const Q = this.R.ruimte, b = Q.loop(6); do { x = (r() - 0.5) * 2 * b + Q.mid; z = 4.2 + r() * Math.min(3.6, Q.voor - 4.4); } while (Math.hypot(x - this.p.x, z - this.p.z) < Math.min(4, b * 0.5)); this.ga(x, z); d.struikel = r() < 0.3 ? 1 + r() * 2 : 99; }
     if (naam === 'volg' || naam === 'muis') this.snel = 3; if (naam === 'zwaai') d.mis = r() < 0.45; if (naam === 'sta') { d.duur = 1.8 + r() * 3; d.k = Math.floor(r() * 4); }
-    if (naam === 'klop') { d.duur = 18; this.ga(d.s * 3.3, 3.75); } if (naam === 'bots') { d.duur = 14; this.snel = 3; this.ga(d.s * 3.3, 2.6); } if (naam === 'been') { d.duur = 22; this.ga(d.s * 1.2, 0.9); } if (naam === 'klim') { d.duur = 60; d.o = 'heen'; this.ga(d.s * 3.32, 3.75); } if (naam === 'reik') { d.duur = 22; this.ga(d.s * 9.3, 1.9); }
+    if (naam === 'klop') { d.duur = 18; this.ga(d.s * 3.3, 3.75); } if (naam === 'bots') { d.duur = 14; this.snel = 3; this.ga(d.s * 3.3, 2.6); } if (naam === 'been') { d.duur = 22; this.ga(d.s * 1.2, 0.9); } if (naam === 'klim') { d.duur = 50; d.o = 'heen'; const bn = this.R.been[d.s < 0 ? 0 : 1]; this.ga(bn.voet.x, bn.voet.z + 3.4, true); } if (naam === 'reik') { d.duur = 22; this.ga(d.s * 9.3, 1.9); }
     if (naam === 'raam') { d.duur = 17; this.zmax = 12.6; this.ga((r() - 0.5) * 9, 12.2); } if (naam === 'kiekeboe') { d.duur = 30; this.ga(d.s * 3.5, -2.6); } if (naam === 'vliegtuig') { this.snel = 3.4; if (this.p.z < 3.4) this.ga(this.p.x < 0 ? -6 : 6, 5); }
+    if (naam === 'rijAuto') { this.snel = 2.6; d.o = 'loopNaar'; d.ot = 0; d.rondes = 2 + Math.floor(r() * 2); const x5 = this.R.voertuigen?.x5; if (x5) { this.R.omgeving?.zetDeur('01', 1); this.ga(x5.p.x - 1.5, x5.p.z, true); } }
     if (naam === 'val') { d.duur = 99; d.kant = o.kant ?? 1; this.aV += d.kant * 1.6; this.a += d.kant * 0.06; this.valT = 70 + r() * 70; } return d;
   }
   kies() {
     const m = this.R.maat, vrij = m.fase === 'vrij'; if (this.wacht) { const n = this.wacht; this.wacht = null; return n; }
-    const l = [['sta', 2.4], ['loop', 2.6], ['volg', vrij ? 1.8 : 0], ['zwaai', 1], ['raam', 1.5], ['kiekeboe', 1.1], ['buiging', 0.7], ['staart', this.los ? 0.7 : 0], ['kortsluiting', this.los ? 0.9 : 0], ['klop', 0.8], ['bots', 0.4], ['dut', 0.7], ['dans', 0.7], ['hinkel', 1.1], ['vliegtuig', 1], ['zit', 1], ['been', 1.1], ['klim', 1.1], ['reik', 1.1]].filter(([n]) => !this.oud.includes(n)); let s = l.reduce((q, x) => q + x[1], 0) * this.r(); for (const [n, w] of l) if ((s -= w) <= 0) return n; return 'sta';
+    const l = [['sta', 2.4], ['loop', 2.6], ['volg', vrij ? 1.8 : 0], ['zwaai', 1], ['raam', 1.5], ['kiekeboe', 1.1], ['buiging', 0.7], ['staart', this.los ? 0.7 : 0], ['kortsluiting', this.los ? 0.9 : 0], ['klop', 0.8], ['bots', 0.4], ['dut', 0.7], ['dans', 0.7], ['hinkel', 1.1], ['vliegtuig', 1], ['zit', 1], ['been', 1.1], ['klim', 2.6], ['rijAuto', 3.4], ['reik', 0.9]].filter(([n]) => !this.oud.includes(n)); let s = l.reduce((q, x) => q + x[1], 0) * this.r(); for (const [n, w] of l) if ((s -= w) <= 0) return n; return 'sta';
   }
   // de grote robot kijkt mee als er iets grappigs gebeurt
-  aandacht(uit) { const n = this.doen.naam, d = this.doen; if (this.hand || ['val', 'staart', 'zoek', 'opkomst', 'klim', 'wankel'].includes(n) || (['klop', 'been', 'reik'].includes(n) && d.w > 0.8) || (n === 'kortsluiting' && d.t < 2)) return this.hoofd(uit); return null; }
+  aandacht(uit) { const n = this.doen.naam, d = this.doen; if (this.hand || ['val', 'staart', 'zoek', 'opkomst', 'klim', 'wankel', 'duwBroer', 'geduwd', 'tikBroer', 'rijAuto'].includes(n) || (['klop', 'been', 'reik'].includes(n) && d.w > 0.8) || (n === 'kortsluiting' && d.t < 2)) return this.hoofd(uit); return null; }
   reageer(soort) { const R = this.R; if (R.naam === 'storing' || R.naam === 'moe') return; if (soort === 'plof') { R.mood('verrast', 0.9); R.schudt = 2.6; } if (soort === 'bots') { R.mood('verrast', 1); R.kop.pitch.v += 22; R.lijf.roll.v += 5 * (this.p.x < 0 ? -1 : 1); } if (soort === 'klop') R.mood('nieuwsgierig', 4); if (soort === 'staart') R.mood('twijfel', 3); if (soort === 'kietel') { R.mood('blij', 3); R.lijf.roll.v += 7 * (this.p.x < 0 ? -1 : 1); R.kop.roll.v += 18; } if (soort === 'hoog') R.mood('verrast', 2.2); }
   spat(n, hard = 1) { const k = this.R.maat.klus, e = this.keten.at(-1).p; for (let i = 0; i < n; i++) k.vonk(e, v1.set(this.r() - 0.5, 0.4, this.r() * 0.6 + 0.2).normalize(), 0.62 * hard); k.licht = Math.max(k.licht, 0.6 * hard); k.lichtP = e; k.n.set(0, 0.2, 1); }
   spring(v) { if (this.lucht <= 0) this.vy = v * K; }
@@ -139,6 +156,7 @@ export class Draadje {
     if (m.doen?.naam === 'plaag' && m.doen.t > 0.2 && !this.bezig && d.naam !== 'zoek') this.begin('zoek'); if (m.doen?.naam === 'klus' && m.doen.klus === 'draad' && !this.bezig && d.naam !== 'stil') this.begin('stil');
     if (this.muisT < 0 && R.volgt && R.stil < 0.6 && !R.vast && ['sta', 'loop', 'dut', 'zit', 'dans', 'hinkel', 'vliegtuig'].includes(d.naam) && r() < dt * 0.9) { this.muisT = 16 + r() * 16; this.begin('muis'); }
     if (!this.los && (this.losT -= dt) < 0) { this.los = true; this.spat(14); if (!this.bezig) this.begin('kortsluiting'); } if (this.los && (this.vonkT -= dt) < 0) { this.vonkT = 1.2 + r() * 5; this.spat(4, 0.6); this.hr.v += (r() - 0.5) * 6; }
+    if (R.maat?.klus?.kapot && !this.bezig && d.naam !== 'opkomst' && d.naam !== 'klim' && r() < dt * 0.45) this.begin('klim', { s: -1, repareer: 1 });
     if (!d.k0) { d.k0 = 1; if (d.naam === 'staart') this.reageer('staart'); }
     switch (this.doen.naam) {
       case 'opkomst': Z.kijkV = t % 3 < 1.8 ? R.oog : grote(); Z.oog = 'vraag'; if (!this.doel) d.duur = 0; break;
@@ -173,11 +191,54 @@ export class Draadje {
       case 'klim': this.klimmen(d, dt, Z, grote); break;
       case 'val': this.vallen(d, dt, D, Z); break;
       case 'hand': Z.oog = 'schrik'; Z.L = Z.E = 'vang'; Z.armW = 0.5 * Math.sin(t * 16); break;
+      case 'duwBroer': { // geeft Broertje een brutaal duwtje om aan de kant te gaan
+        const B = R.broertje; if (!B) { d.duur = 0; break; }
+        this.wilPsi = Math.atan2(B.p.x - this.p.x, B.p.z - this.p.z); Z.kijkV = B.hoofd(v2);
+        Z.oog = t < 1.3 ? 'boos' : 'blij';
+        if (t < 0.45) { Z.leunP = -0.14; Z.L = Z.E = 'schoot'; }
+        else if (t < 1.05) { Z.leunP = 0.28; Z.L = Z.E = 'duw'; Z.armW = 0.25; if (!d.f) { d.f = 1; this.lp.v += 4.5; } }
+        else { Z.L = 'hang'; Z.E = 'zwaai'; Z.armW = 0.25 * Math.sin(t * 10); }
+        break;
+      }
+      case 'geduwd': { // krijgt een duwtje van Broertje, wankelt opzij en kijkt verontwaardigd
+        const B = R.broertje; if (!B) { d.duur = 0; break; }
+        this.wilPsi = Math.atan2(B.p.x - this.p.x, B.p.z - this.p.z); Z.kijkV = B.hoofd(v2);
+        if (t < 0.45) { Z.oog = 'vraag'; }
+        else if (t < 1.25) {
+          if (!d.f) { d.f = 1; this.spring(3.8); this.lp.v -= 5.5; this.lr.v += d.s * 6; this.spat(4, 0.7); }
+          const a = d.hoek ?? Math.atan2(this.p.x - B.p.x, this.p.z - B.p.z);
+          this.p.x += Math.sin(a) * dt * 2.4 * Math.max(0, 1 - (t - 0.45) / 0.75);
+          this.p.z += Math.cos(a) * dt * 2.4 * Math.max(0, 1 - (t - 0.45) / 0.75);
+          Z.oog = 'schrik'; Z.L = Z.E = 'schrik'; Z.leunP = -0.22;
+        } else { Z.oog = 'boos'; Z.kopR = 0.26 * Math.sin(t * 6); Z.L = Z.E = 'schoot'; if (t > 2.2) this.ga(this.p.x + Math.sin(d.hoek ?? 0) * 2.4, this.p.z + Math.cos(d.hoek ?? 0) * 2.4); }
+        break;
+      }
+      case 'tikBroer': { // tikt Broertje vrolijk aan of schrikt en zwaait terug
+        const B = R.broertje; if (!B) { d.duur = 0; break; }
+        this.wilPsi = Math.atan2(B.p.x - this.p.x, B.p.z - this.p.z); Z.kijkV = B.hoofd(v2);
+        if (d.ontvangen) {
+          if (t < 0.5) { Z.oog = 'vraag'; }
+          else if (t < 1.15) { if (!d.f) { d.f = 1; this.spring(4.6); } Z.oog = 'schrik'; Z.L = Z.E = 'schrik'; }
+          else { Z.oog = 'blij'; Z.E = 'zwaai'; Z.armW = 0.48 * Math.sin(t * 14); Z.kopR = 0.22; }
+        } else {
+          if (t < 0.8) { Z.oog = 'blij'; Z.E = 'klop'; Z.armW = 0.6 * Math.max(0, Math.sin(t * 12)); Z.leunP = 0.16; }
+          else { Z.oog = 'blij'; Z.L = Z.E = 'zwaai'; Z.armW = 0.42 * Math.sin(t * 13); }
+        }
+        break;
+      }
+      case 'wachtBroer': { // stopt netjes (of ongeduldig) om Broertje voorbij te laten
+        const B = R.broertje; if (!B) { d.duur = 0; break; }
+        this.wilPsi = Math.atan2(B.p.x - this.p.x, B.p.z - this.p.z); Z.kijkV = B.hoofd(v2);
+        Z.oog = t > 1.4 ? 'boos' : 'vraag'; Z.kopR = 0.32 * d.s; Z.L = 'schoot'; Z.E = 'schoot';
+        if (t > 1.0 && Math.hypot(this.p.x - B.p.x, this.p.z - B.p.z) > 3.0) d.duur = 0;
+        break;
+      }
+      case 'rijAuto': this.rijAutoStap(d, dt, Z); break;
       case 'plof': Z.oog = 'schrik'; Z.L = Z.E = 'schrik'; if (this.lucht <= 0 && t > 0.05) { if (r() < 0.35) { this.valT = -1; this.begin('val', { kant: r() < 0.5 ? 1 : -1 }); } else this.begin('wankel', { kant: d.s }); } break;
     }
     if (d === this.doen && t > d.duur) this.begin(this.kies());
     if (!this.valt && this.doen.naam !== 'val') { this.a *= Math.exp(-D * 6); this.u += (1 - this.u) * (1 - Math.exp(-D * 8)); this.rho = 0; this.hijs *= Math.exp(-D * 8); }
-    this.beweeg(D, R, Z); this.kopstand(D, Z); this.schrijfBotten(D, Z); this.draadStap(D); this.oogStap(dt, Z.oog, Z.kijkV);
+    this.beweeg(D, R, Z); this.kopstand(D, Z); this.schrijfBotten(D, Z); this.draadStap(D); 
   }
   naarOog() { return Math.atan2(this.R.oog.x - this.p.x, this.R.oog.z - this.p.z); }
   hoekNaar(q) { return ((q - this.psi + Math.PI) % 6.28319 + 6.28319) % 6.28319 - Math.PI; }
@@ -220,20 +281,21 @@ export class Draadje {
     const h = this.klim, y = VLOER + h, greep = (q, arm, hh) => { const Y = VLOER + hh + (arm ? 3.1 : 0.62); return q.naar.set(as(Y) + q.s * (arm ? 0.5 : 0.46), Y, vlak(Y - VLOER) + (arm ? 0.06 : 0.40)); };
     const kant = d.o === 'op' ? 1 : d.o === 'af' ? -1 : 0, T = d.o === 'op' ? 0.46 : 0.6; if (kant) { const oud = d.pas; d.pas += dt / T; const u = d.pas % 1; this.klim = Math.max(0, h + kant * dt * (d.o === 'op' ? 0.86 : 0.72) * (0.45 + 1.1 * Math.sin(u * Math.PI))); if (Math.floor(oud) !== Math.floor(d.pas) || d.pas === dt / T) { const paar = Math.floor(d.pas) % 2; [this.arm[paar], this.voet[1 - paar]].forEach((q, i) => { q.uit.copy(q.houd); greep(q, i === 0, this.klim + kant * 0.42); q.u = 0; }); this.hr.v += (paar ? 1 : -1) * 1.4; } }
     [...this.arm, ...this.voet].forEach((q, i) => { const arm = i < 2; if (q.nieuw) { q.nieuw = 0; greep(q, arm, this.klim); q.houd.copy(q.naar); q.uit.copy(q.naar); q.u = 1; } if (q.u < 1) { q.u = Math.min(1, q.u + dt / (T * 0.85)); const g = glad(q.u); q.houd.lerpVectors(q.uit, q.naar, g); q.houd.z += Math.sin(g * Math.PI) * 0.45; } if (arm) { q.wil = 1; q.op.copy(q.houd); } });
-    this.klK = Math.min(1, this.klK + dt * 3.2); this.wilPsi = Math.PI; const px = as(y + 1.8), pz = Math.max(vlak(h + 0.3), vlak(h + 1.9), vlak(h + 3)) + 0.92; this.p.x += (px - this.p.x) * (1 - Math.exp(-dt * 7)); this.p.z += (pz - this.p.z) * (1 - Math.exp(-dt * 7));
+    this.klK = Math.min(1, this.klK + dt * 3.2); this.wilPsi = Math.PI; const px = as(y + 1.8), pz = Math.max(enkel.z, knie.z) + Math.max(vlak(h + 0.3), vlak(h + 1.9), vlak(h + 3)) * 0.55 + 0.95; this.p.x += (px - this.p.x) * (1 - Math.exp(-dt * 7)); this.p.z += (pz - this.p.z) * (1 - Math.exp(-dt * 7));
     if (d.o === 'op') { Z.kijkV = grote(); Z.oog = 'blij'; Z.leunR = 0.13 * Math.sin(d.pas * Math.PI); Z.leunP = -0.06; if (this.klim > 5) { naar('hoog'); return; } }
-    if (d.o === 'hoog') { // omlaag gekeken, foute boel
+    if (d.o === 'hoog') { // helpt de grote robot met repareren (vonkjes!) en kijkt daarna omlaag
+      if (t < 2.4 && this.r() < dt * 10) { const kl = R.maat?.klus; if (kl) { const p = this.b.dHandR.getWorldPosition(new V3()); kl.vonk(p, new V3(0, 0.3, 1), 0.7); kl.licht = Math.max(kl.licht, 0.6); kl.lichtP = p; if (t > 1.8 && kl.kapot) { kl.kapot = null; R.mood('blij', 3); } } }
       if (t < 0.9) { Z.kijkV = R.oog; Z.oog = 'blij'; Z.kopR = 0.3; } else if (t < 1.9) { Z.kijkV = v2.set(this.p.x + 1.4 * s, VLOER, this.p.z + 2.2); Z.oog = 'vraag'; } else { if (!d.f) { d.f = 1; this.reageer('hoog'); this.hop.v += 1.5; } Z.tril = 0.8; Z.oog = 'schrik'; Z.leunP = 0.05; Z.kijkV = t % 2.2 < 1.2 ? v2.set(this.p.x, VLOER, this.p.z + 3) : grote(); } if (t > 4.9) { naar('af'); d.pas = Math.ceil(d.pas); }
     }
     if (d.o === 'af') { Z.tril = 0.3; Z.oog = 'schrik'; Z.blik = [0.5 * Math.sin(d.t * 1.7), 0.4]; Z.leunR = 0.1 * Math.sin(d.pas * Math.PI); if (this.klim < 0.75) { this.lucht = this.klim; this.klim = 0; this.vy = 0.8; this.p.z += 0.25; this.wacht = this.r() < 0.5 ? 'tadaa' : 'zit'; this.doen = { naam: 'wankel', t: 0, duur: 2.5, f: 0, s, kant: -1 }; this.arm.forEach(a => { a.wil = 0; }); } }
   }
   stofwolk() { const l = this.R.maat.lijf; for (let i = 0; i < 9; i++) { const a = i * 0.7; l.stofje(v1.set(this.p.x + Math.cos(a) * 1.4 * K, VLOER + 0.2, this.p.z + Math.sin(a) * 1.2 * K), v2.set(Math.cos(a), 0.35, Math.sin(a)), 1); } }
   beweeg(D, R, { L, E, armW, leunP, leunR, tril, zit, molen }) {
-    const d = this.doen, stuur = this.stuur; this.stuur = null; if (!this.doel && this.pad.length) this.doel = this.pad.shift(); const doel = stuur ?? this.doel, vrij = !this.bezig || (d.naam === 'klim' && d.o === 'heen');
+    const d = this.doen, stuur = this.stuur; this.stuur = null; if (!this.doel && this.pad.length) this.doel = this.pad.shift(); const doel = stuur ?? this.doel, vrij = !this.bezig || (d.naam === 'klim' && d.o === 'heen') || (d.naam === 'rijAuto' && d.o === 'loopNaar');
     let wil = 0; if (doel && vrij) { const dx = doel.x - this.p.x, dz = doel.z - this.p.z, l = Math.hypot(dx, dz); if (l < (this.pad.length ? 0.9 : 0.28) && !stuur) this.doel = this.pad.shift() ?? null; else { this.wilPsi = Math.atan2(dx, dz) + 0.16 * Math.sin(this.t * 1.9); wil = this.snel * kl(l / 1.1, 0.35, 1); } }
     const e = this.hoekNaar(this.wilPsi); if (vrij || d.naam === 'klim') this.psi += kl(e * 3.4, -3.6, 3.6) * D; if (this.glij) { wil = this.glij; this.glij = 0; } this.v += (wil * (wil > 0 ? Math.max(0.15, Math.cos(e)) : 1) - this.v) * (1 - Math.exp(-D * 4.5)); if (this.bezig && !vrij) this.v *= Math.exp(-D * 6); this.zit += (zit - this.zit) * (1 - Math.exp(-D * 5));
     this.p.x += Math.sin(this.psi) * this.v * D; this.p.z += Math.cos(this.psi) * this.v * D; if (this.zoekX !== undefined) { this.p.x += (this.zoekX - this.p.x) * (1 - Math.exp(-D * 4)); this.zoekX = undefined; }
-    if (this.klim <= 0) for (const s of [-1, 1]) { const x = this.p.x - s * 3.35, z = (this.p.z - 0.55) * 0.72, l = Math.hypot(x, z), m = 1.98; if (l < m && l > 1e-3 && this.p.x < 13) { this.p.x += x / l * (m - l); this.p.z += z / l * (m - l) / 0.72; } } if (d.naam !== 'opkomst') { const x = R.ruimte.klem(this.p.x, this.p.z, 1.3); this.p.x += (x - this.p.x) * (1 - Math.exp(-D * 30)); } if (this.p.z > this.zmax) this.p.z += (this.zmax - this.p.z) * (1 - Math.exp(-D * 1.5)); this.p.z = Math.max(-7, this.p.z);
+    if (this.klim <= 0) for (const bn of R.been) { const x = this.p.x - bn.voet.x, z = (this.p.z - (bn.voet.z + 0.8)) * 0.72, l = Math.hypot(x, z), m = 1.98; if (l < m && l > 1e-3 && this.p.x < 13) { this.p.x += x / l * (m - l); this.p.z += z / l * (m - l) / 0.72; } } if (this.klim <= 0 && R.broertje && !this.hand && !R.broertje.hand) { const x = this.p.x - R.broertje.p.x, z = this.p.z - R.broertje.p.z, l = Math.hypot(x, z), m = 1.58; if (l < m && l > 1e-3) { this.p.x += x / l * (m - l) * 0.45; this.p.z += z / l * (m - l) * 0.45; } } if (d.naam !== 'opkomst') { const x = R.ruimte.klem(this.p.x, this.p.z, 1.3); this.p.x += (x - this.p.x) * (1 - Math.exp(-D * 30)); } if (this.p.z > this.zmax) this.p.z += (this.zmax - this.p.z) * (1 - Math.exp(-D * 1.5)); this.p.z = Math.max(-7, this.p.z);
     // springen, vallen en optillen
     if (this.hand) { const h = this.hand.y - VLOER - 868 * S, sx = (this.hand.x - this.p.x), sz = (this.hand.z - this.p.z); this.vy = kl((h - this.lucht) * 9, -14, 14); this.lucht = Math.max(0, this.lucht + this.vy * D); this.p.x += sx * (1 - Math.exp(-D * 9)); this.p.z += sz * (1 - Math.exp(-D * 9)); this.lr.v += -sx * D * 26; }
     else if (this.lucht > 0 || this.vy > 0) { this.vy -= 26 * K * D; this.lucht += this.vy * D; if (this.lucht <= 0) { this.hop.v -= Math.min(7, Math.abs(this.vy) / K * 0.75); this.lucht = 0; this.vy = 0; this.hp.v += 2.5; } }
@@ -252,21 +314,30 @@ export class Draadje {
     const b = this.b, w = b.dRomp, t = w.worldToLocal(v1.copy(a.op)).sub(b['dArm' + n].position), l1 = (SCH[1] - ELB[1]) * S, l2 = (ELB[1] - POLS[1] + 62) * S, l = kl(t.length(), l1 * 0.9 + 0.05, (l1 + l2) * 0.995); t.normalize(); const h = Math.acos(kl((l1 * l1 + l * l - l2 * l2) / (2 * l1 * l), -1, 1)), pool = v2.set(a.s, 0.1, -0.5), as = new V3().crossVectors(t, pool).normalize(), op = new V3().copy(t).applyAxisAngle(as, h), el = new V3().copy(t).multiplyScalar(l).addScaledVector(op, -l1).normalize(); q1.setFromUnitVectors(NEER, op); q2.setFromUnitVectors(NEER, el); b['dArm' + n].quaternion.slerp(q1, a.g); b['dOnder' + n].quaternion.slerp(q3.copy(q1).invert().multiply(q2), a.g);
   }
   schrijfBotten(D, Z) {
-    const b = this.b, a = this.a, sa = Math.sin(a), Hh = HEUP[1] * S, Q = this.Q ??= new Q4(); Q.setFromEuler(e1.set(this.lp.x * (1 - 0.7 * Math.abs(sa)) + a, this.psi, this.lr.x, 'YXZ')).multiply(q2.setFromAxisAngle(v1.set(0, 1, 0), this.rho)); const w = b.dRomp; w.quaternion.copy(Q);
-    const zitH = mix(Hh, 74 * S, glad(this.zit)), staH = this.u * (zitH + this.hop.x * K - (1 - Math.cos(this.lr.x)) * 0.5 * K), lig = this.valt ? -laagste(Q) : -9, voet = this.valt && this.u < 0.3 ? 0.10 : 0; w.position.set(this.p.x, VLOER + this.lucht + this.klim + this.hijs + Math.max(staH, lig + voet * K), this.p.z).addScaledVector(this.voor(v1), -0.4 * K * sa * (1 - this.u) + Math.sin(this.lp.x) * Hh * 0.35);
+    const b = this.b, a = this.a, sa = Math.sin(a), Hh = HEUP[1] * S, Q = this.Q ??= new Q4(); const heupTwist = this.stapt ? Math.sin(this.ph * Math.PI) * 0.08 * Math.min(1, Math.abs(this.v) / K) : 0;
+    const x5 = this.inAuto ? this.R.voertuigen?.x5 : null;
+    if (x5) { const zp = x5.zitPlek.getWorldPosition(v3); this.p.set(zp.x, 0, zp.z); this.psi = x5.psi; this.wilPsi = x5.psi; this.lucht = 0; this.zit = 1; }
+    Q.setFromEuler(e1.set(x5 ? -0.06 : this.lp.x * (1 - 0.7 * Math.abs(sa)) + a, this.psi + (x5 ? 0 : heupTwist), x5 ? -x5.stuur * 0.14 : this.lr.x, 'YXZ')).multiply(q2.setFromAxisAngle(v1.set(0, 1, 0), this.rho)); const w = b.dRomp; w.quaternion.copy(Q);
+    if (x5) { w.position.copy(x5.zitPlek.getWorldPosition(v3)); } else {
+      const zitH = mix(Hh, 74 * S, glad(this.zit)), staH = this.u * (zitH + this.hop.x * K - (1 - Math.cos(this.lr.x)) * 0.5 * K), lig = this.valt ? -laagste(Q) : -9, voet = this.valt && this.u < 0.3 ? 0.10 : 0; w.position.set(this.p.x, VLOER + this.lucht + this.klim + this.hijs + Math.max(staH, lig + voet * K), this.p.z).addScaledVector(this.voor(v1), -0.4 * K * sa * (1 - this.u) + Math.sin(this.lp.x) * Hh * 0.35);
+    }
     const h = b.dHoofd; h.quaternion.setFromEuler(e1.set(this.hp.x, this.hy.x + this.kop, this.hr.x, 'YXZ'));
     const ax = this.hp.v * 0.05 + this.lp.v * 0.06, az = -this.hr.v * 0.06 - this.lr.v * 0.05; veer(this.ant[0], ax, 150, 4, D); veer(this.ant[1], az, 150, 4, D); veer(this.spr[0], ax * 1.6, 210, 3.4, D); veer(this.spr[1], az * 1.6, 210, 3.4, D); b.dAnt.rotation.set(kl(this.ant[0].x, -0.5, 0.5), this.t * 0.7 + this.hy.x * 0.8, kl(this.ant[1].x, -0.5, 0.5)); b.dSpriet.rotation.set(kl(this.spr[0].x, -0.7, 0.7), 0, kl(this.spr[1].x, -0.7, 0.7)); w.updateMatrixWorld(true);
-    this.arm.forEach((q, i) => { const n = KANT[i][0], [f0, o0, e0, v] = q.h.map(x => x.x), pl = Math.max(0, sa) * (1 - this.u * 0.8), f = f0 * (1 - pl * 0.95), o = mix(o0, Math.max(o0, 1.1), pl), e = e0 * (1 - pl * 0.8); b['dArm' + n].quaternion.setFromEuler(e1.set(-f, 0, q.s * o, 'ZXY')); b['dOnder' + n].quaternion.setFromEuler(e1.set(-kl(e, 0, 2.2), 0, 0)); if (q.g > 0.01) this.reikArm(q, n); b['dHand' + n].rotation.set(0.1, q.s * -0.5, 0); for (let j = 0; j < 4; j++) b[`dVinger${n}${j}`].rotation.set(j < 3 ? 0.5 - v * 1.1 : 0.2 - v * 0.7, 0, j < 3 ? (j - 1) * 0.16 * (1 - v) : q.s * -0.6); b['dArm' + n].updateMatrixWorld(true); });
-    if (this.klim <= 0) this.klK *= Math.exp(-D * 9); const los = (this.valt && this.u < 0.35) || this.lucht > 0.1 || this.hijs > 0.08 || this.klim > 0 || this.zit > 0.3 ? 1 : 0; this.losK = (this.losK ?? 0) + (los - (this.losK ?? 0)) * (1 - Math.exp(-D * 13)); const L = this.losK, fiets = this.doen.fiets ?? (this.lucht > 0.25 ? 0.7 : 0.12), vh = ENKEL[1] * S, zt = this.zit * (this.lucht > 0.1 ? 0 : 1);
-    this.voet.forEach((f, i) => { // geplant op de vloer, meedraaiend met het lijf, zittend of tegen het grote been
+    this.arm.forEach((q, i) => { const n = KANT[i][0], [f0, o0, e0, v] = q.h.map(x => x.x), pl = Math.max(0, sa) * (1 - this.u * 0.8), f = f0 * (1 - pl * 0.95), o = mix(o0, Math.max(o0, 1.1), pl), e = e0 * (1 - pl * 0.8); b['dArm' + n].quaternion.setFromEuler(e1.set(-f, 0, q.s * o, 'ZXY')); b['dOnder' + n].quaternion.setFromEuler(e1.set(-kl(e, 0, 2.2), 0, 0)); if (x5) { (q.s < 0 ? x5.stuurL : x5.stuurR).getWorldPosition(q.op); q.g = 1; this.reikArm(q, n); } else if (q.g > 0.01) this.reikArm(q, n); b['dHand' + n].rotation.set(0.1, q.s * -0.5, 0); for (let j = 0; j < 4; j++) b[`dVinger${n}${j}`].rotation.set(j < 3 ? 0.5 - v * 1.1 : 0.2 - v * 0.7, 0, j < 3 ? (j - 1) * 0.16 * (1 - v) : q.s * -0.6); b['dArm' + n].updateMatrixWorld(true); });
+    if (this.klim <= 0) this.klK *= Math.exp(-D * 9); const los = x5 || (this.valt && this.u < 0.35) || this.lucht > 0.1 || this.hijs > 0.08 || this.klim > 0 || this.zit > 0.3 ? 1 : 0; this.losK = (this.losK ?? 0) + (los - (this.losK ?? 0)) * (1 - Math.exp(-D * 13)); const L = x5 ? 1 : this.losK, fiets = this.doen.fiets ?? (this.lucht > 0.25 ? 0.7 : 0.12), vh = ENKEL[1] * S, zt = this.zit * (this.lucht > 0.1 ? 0 : 1);
+    this.voet.forEach((f, i) => { // geplant op de vloer, meedraaiend met het lijf, zittend in X5 of tegen het grote been
       const n = KANT[i][0], u = Math.sin(this.t * 11 + i * Math.PI) * fiets, lok = v1.set(f.s * 126 * S, (ENKEL[1] - HEUP[1]) * S + 0.12 * K * Math.abs(u), u * 0.42 * K).applyQuaternion(Q).add(w.position), vast = v2.set(f.p.x, VLOER + vh + f.hef, f.p.z); vast.x -= Math.cos(this.psi) * f.s * 14 * S; vast.z += Math.sin(this.psi) * f.s * 14 * S; q2.setFromEuler(e1.set(u * 0.5, f.s * 0.22, 0)).premultiply(Q);
-      if (zt > 0.01) { const tk = (this.doen.tik ?? 0) * (i ? 1 : -1); lok.lerp(v3.copy(w.position).addScaledVector(this.voor(new V3()), 178 * S).add(new V3(Math.cos(this.psi) * f.s * 150 * S, 146 * S - 74 * S, -Math.sin(this.psi) * f.s * 150 * S)), glad(zt)); q2.slerp(q3.setFromEuler(e1.set(-1.45 + 0.2 * tk, this.psi + f.s * (0.15 + 0.3 * tk), 0, 'YXZ')), glad(zt)); }
+      if (x5) {
+        // Voetjes netjes en volledig binnenin de X5 voetenruimte!
+        lok.copy(x5.groep.localToWorld(v3.set(f.s * 0.34, 0.56, 0.24)));
+        q2.setFromEuler(e1.set(-1.25, this.psi + f.s * 0.12, 0, 'YXZ'));
+      } else if (zt > 0.01) { const tk = (this.doen.tik ?? 0) * (i ? 1 : -1); lok.lerp(v3.copy(w.position).addScaledVector(this.voor(new V3()), 178 * S).add(new V3(Math.cos(this.psi) * f.s * 150 * S, 146 * S - 74 * S, -Math.sin(this.psi) * f.s * 150 * S)), glad(zt)); q2.slerp(q3.setFromEuler(e1.set(-1.45 + 0.2 * tk, this.psi + f.s * (0.15 + 0.3 * tk), 0, 'YXZ')), glad(zt)); }
       if (this.klK > 0.01 && this.klim > 0) { lok.lerp(f.houd, this.klK); q2.slerp(q3.setFromEuler(e1.set(-0.95, this.psi + f.s * 0.3, 0, 'YXZ')), this.klK); }
-      const P = vast.lerp(lok, L), hp = new V3(f.s * HEUP[0] * S, 0, 0).applyQuaternion(Q).add(w.position), dl = P.distanceTo(hp), mx = 212 * S, mn = 92 * S; if (dl > mx) P.sub(hp).multiplyScalar(mx / dl).add(hp); else if (dl < mn && dl > 1e-3) P.sub(hp).multiplyScalar(mn / dl).add(hp); P.y = Math.max(P.y, VLOER + vh * (1 - 0.14 * L));
+      const P = x5 ? lok.clone() : vast.lerp(lok, L), hp = new V3(f.s * HEUP[0] * S, 0, 0).applyQuaternion(Q).add(w.position), dl = P.distanceTo(hp), mx = 212 * S, mn = 92 * S; if (!x5) { if (dl > mx) P.sub(hp).multiplyScalar(mx / dl).add(hp); else if (dl < mn && dl > 1e-3) P.sub(hp).multiplyScalar(mn / dl).add(hp); P.y = Math.max(P.y, VLOER + vh * (1 - 0.14 * L)); }
       f.q.setFromEuler(e1.set(f.hef / K * (i ? -0.25 : -0.5), this.psi + f.s * 0.22, 0, 'YXZ')).slerp(q2, L); const V_ = b['dVoet' + n], Dj = b['dDij' + n], Sc = b['dScheen' + n]; V_.position.copy(P); V_.quaternion.copy(f.q); const as = P.clone().sub(hp).normalize(), Y = Math.abs(as.dot(this.voor(v3))) > 0.9 ? new V3(0, 1, 0) : this.voor(new V3()), X = new V3().crossVectors(as, Y).normalize(), Z_ = new V3().crossVectors(X, as).normalize(), M = new THREE.Matrix4().makeBasis(X, as.clone().negate(), Z_.negate());
       Dj.position.copy(hp); Dj.quaternion.setFromRotationMatrix(M); Sc.position.copy(P); Sc.quaternion.copy(Dj.quaternion); for (const o of [V_, Dj, Sc]) o.updateMatrixWorld(true); if (L > 0.5) { f.p.set(P.x, VLOER, P.z); f.hef = 0; this.stapt = false; }
     });
-    const hoog = this.lucht + this.klim + this.hijs; this.vlek.position.set(this.p.x + (this.valt ? Math.sin(this.psi) * sa * 1.2 * K : 0), VLOER + 0.018, this.p.z + 0.08); this.vlek.material.uniforms.uK.value = 0.85 * Math.max(0, 1 - hoog * 0.28);
+    const hoog = this.lucht + this.klim + this.hijs; this.vlek.position.set(this.p.x + (this.valt ? Math.sin(this.psi) * sa * 1.2 * K : 0), VLOER + 0.018, this.p.z + 0.08); this.vlek.material.uniforms.uK.value = x5 ? 0 : 0.85 * Math.max(0, 1 - hoog * 0.28);
   }
   draadStap(D) { // los draadje: ketting met zwaartekracht, blijft voor de romp
     const b = this.b, k = this.keten, L = DL * S, kop = b.dHoofd.localToWorld(v1.set((DR[0] - NEK[0]) * S, (DR[1] - NEK[1]) * S, DR[2] * S)).clone(); if (this.nieuw || k[0].p.distanceTo(kop) > 3) { this.nieuw = false; k.forEach((q, i) => { q.p.copy(kop).y -= i * L; q.o.copy(q.p); }); }
@@ -275,7 +346,67 @@ export class Draadje {
       k.forEach((q, i) => { if (!i) return; const l = w.worldToLocal(v1.copy(q.p)); if (Math.abs(l.x - 4 * S) < 0.182 * 100 * S * 1.0 && l.y > (366 - HEUP[1]) * S && l.y < (632 - HEUP[1]) * S && l.z < 0.128 * 100 * S * 10 && l.z > -0.4) { l.z = 0.128 * 100 * S * 10; q.p.copy(w.localToWorld(l)); } if (q.p.y < VLOER + 0.05) q.p.y = VLOER + 0.05; }); }
     k.forEach((q, i) => { const o = b['dDraad' + i], c = i < k.length - 1 ? v2.copy(k[i + 1].p).sub(q.p) : v2.copy(q.p).sub(k[i - 1].p); o.position.copy(q.p); o.quaternion.setFromUnitVectors(NEER, c.normalize()); o.updateMatrixWorld(true); });
   }
-  oogStap(dt, naam, kijkV) { if ((this.verblind = Math.max(0, (this.verblind ?? 0) - dt)) > 0.05 && !['duizel', 'uit'].includes(naam)) naam = 'suf'; const o = this.oog, s = OOG[naam]; if (o.doel !== s && !o.straks) { o.straks = s; o.over = 0.06; } if ((this.knip = (this.knip ?? 2) - dt) < 0) { this.knip = this.r() < 0.3 ? 0.28 : 1.4 + this.r() * 3.4; o.knipOver = 0; } let x, y; if (naam === 'duizel') { x = 3 * Math.cos(this.t * 9); y = 3 * Math.sin(this.t * 9); } else if (kijkV) { this.b.dHoofd.worldToLocal(v1.copy(kijkV)); const z = Math.max(1.5, v1.z); x = v1.x / z * 6; y = (v1.y - 1.3) / z * 6; } else { x = 2 * Math.sin(this.t * 0.8); y = -0.6 + Math.sin(this.t * 1.7) * 0.5; } this.R.ogen.een(o, dt, x, y, 6, this.R); }
+  rijAutoStap(d, dt, Z) {
+    const R = this.R, V = R.voertuigen, it = V?.info('x5'); if (!it) { d.duur = 0; return; }
+    const x5 = it.auto, om = R.omgeving, box = om.box['01'];
+    d.ot = (d.ot ?? 0) + dt;
+    if (d.o === 'loopNaar') {
+      om.zetDeur('01', 1); x5.deurWil = 1;
+      const dist = Math.hypot(x5.p.x - 1.5 - this.p.x, x5.p.z - this.p.z);
+      Z.kijkV = v2.set(x5.p.x, VLOER + 1.4, x5.p.z);
+      if (dist < 1.35 || d.ot > 9) { d.o = 'instap'; d.ot = 0; this.doel = null; it.bezet = true; this.inAuto = true; }
+      return;
+    }
+    if (d.o === 'instap') {
+      it.bezet = true; this.inAuto = true; x5.deurWil = d.ot < 0.7 ? 1 : 0; x5.lichtAan = 1;
+      Z.zit = 1; Z.L = Z.E = 'duw';
+      if (d.ot > 1.2) { d.o = 'rijUit'; d.ot = 0; }
+      return;
+    }
+    if (d.o === 'rijUit') {
+      it.bezet = true; this.inAuto = true; om.zetDeur('01', 1); x5.deurWil = 0; x5.lichtAan = 1;
+      Z.zit = 1; Z.L = Z.E = 'duw'; Z.kijkV = R.oog;
+      if (V.rijNaar(x5, box.x - 1.2, box.zBuiten + 2.8, 4.4, false, dt) || d.ot > 5.5) {
+        d.o = 'rondrit'; d.ot = 0; d.wp = null;
+      }
+      return;
+    }
+    if (d.o === 'rondrit') {
+      it.bezet = true; this.inAuto = true; x5.deurWil = 0; x5.lichtAan = 1;
+      Z.zit = 1; Z.L = Z.E = 'duw'; Z.kopR = -x5.stuur * 0.45;
+      if (!d.wp) {
+        const pts = [[-7.5, 5.2], [5.5, 6.2], [-10.5, -1.5], [3.5, 4.6], [-4.5, 6.4]];
+        const k = pts[Math.floor(this.r() * pts.length)];
+        d.wp = new V3(k[0], 0, k[1]);
+      }
+      Z.kijkV = v2.set(d.wp.x, VLOER + 1.5, d.wp.z);
+      if (V.rijNaar(x5, d.wp.x, d.wp.z, 5.2, false, dt) || d.ot > 7) {
+        d.wp = null; d.ot = 0;
+        if (--d.rondes <= 0 || d.terug) { d.o = 'naarBox'; d.ot = 0; }
+      }
+      if (d.terug) { d.o = 'naarBox'; d.ot = 0; }
+      return;
+    }
+    if (d.o === 'naarBox') {
+      it.bezet = true; this.inAuto = true; om.zetDeur('01', 1); x5.lichtAan = 1; Z.zit = 1; Z.L = Z.E = 'duw';
+      if (V.rijNaar(x5, box.x, box.zVoor + 3.2, 4.4, false, dt) || d.ot > 8) { d.o = 'parkeer'; d.ot = 0; }
+      return;
+    }
+    if (d.o === 'parkeer') {
+      it.bezet = true; this.inAuto = true; om.zetDeur('01', 1); x5.lichtAan = 1; Z.zit = 1; Z.L = Z.E = 'duw';
+      if (V.rijNaar(x5, box.x, box.zBinnen, 3.0, true, dt) || d.ot > 6.5) { d.o = 'uitstap'; d.ot = 0; x5.v = 0; }
+      return;
+    }
+    if (d.o === 'uitstap') {
+      x5.deurWil = 1; x5.lichtAan = 0; x5.v = 0;
+      if (d.ot > 0.7) {
+        it.bezet = false; this.inAuto = false; x5.deurWil = 0;
+        this.p.set(box.x - 1.6, 0, box.zVoor + 1.8); this.psi = 0; this.wilPsi = 0;
+        this.begin('tadaa');
+      }
+    }
+  }
+  oogStap() { return;  if ((this.verblind = Math.max(0, (this.verblind ?? 0) - dt)) > 0.05 && !['duizel', 'uit'].includes(naam)) naam = 'suf'; const o = this.oog, s = OOG[naam]; if (o.doel !== s && !o.straks) { o.straks = s; o.over = 0.06; } if ((this.knip = (this.knip ?? 2) - dt) < 0) { this.knip = this.r() < 0.3 ? 0.28 : 1.4 + this.r() * 3.4; o.knipOver = 0; } let x, y; if (naam === 'duizel') { x = 3 * Math.cos(this.t * 9); y = 3 * Math.sin(this.t * 9); } else if (kijkV) { this.b.dHoofd.worldToLocal(v1.copy(kijkV)); const z = Math.max(1.5, v1.z); x = v1.x / z * 6; y = (v1.y - 1.3) / z * 6; } else { x = 2 * Math.sin(this.t * 0.8); y = -0.6 + Math.sin(this.t * 1.7) * 0.5; } this.R.ogen.een(o, dt, x, y, 6, this.R); }
   // geraakt op het beeld: afstand tot het midden en straal, in ndc
   opBeeld(x, y, camera) { const c = this.b.dRomp.localToWorld(v1.set(0, 300 * S, 0)).clone(), r = 3.4 * K, u = v2.copy(c).add(new V3(0, r, 0).applyQuaternion(camera.quaternion)).project(camera), y1 = u.y, w = c.project(camera); return [Math.hypot((w.x - x) * camera.aspect * 1.25, w.y - y), Math.abs(y1 - w.y)]; }
 }

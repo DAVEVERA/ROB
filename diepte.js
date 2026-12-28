@@ -3,12 +3,12 @@ import * as THREE from 'three';
 import { CAMERA, LIJF } from './figuur.js';
 import { kans } from './vorm.js';
 
-const VLOER = CAMERA.cy / 50 - LIJF.zool / 100, N = 17, STOF = 190, V3 = THREE.Vector3, a = new V3(), b = new V3();
+const VLOER = CAMERA.cy / 50 - LIJF.zool / 100, N = 18, STOF = 190, V3 = THREE.Vector3, a = new V3(), b = new V3();
 // waar de robots zijn: [bot, plek, bot, plek, straal]
 const VORM = [
   ['hoofd', [-2.2, 2.5, 0], 'hoofd', [2.6, 2.5, 0], 3], ['borst', [-3.2, 1.6, 0], 'borst', [3.2, 1.6, 0], 2.5], ['borst', [0, 0, 0], 'heup', [0, 0, 0], 2.4],
   ...['L', 'R'].flatMap(s => [['arm' + s, [0, 0, 0], 'onderarm' + s, [0, 0, 0], 0.95], ['onderarm' + s, [0, 0, 0], 'hand' + s, [0, 0, 0], 0.85], ['hand' + s, [0, 0, 0], `v${s}21`, [0, 0, 0], 0.9], ['dij' + s, [0, 0, 0], 'scheen' + s, [0, 0, 0], 1.25], ['scheen' + s, [0, 0, 0], 'voet' + s, [0, 0, 0], 1.15], ['voet' + s, [0, -1, 0], 'voet' + s, [0, -1.2, 2.2], 1]]),
-  ['dRomp', [0, 0, 0], 'dHoofd', [0, 0.8, 0], 1.15], ['mKom', [0, 0, 0], 'mBoven', [0, 0, 0], 0.95],
+  ['dRomp', [0, 0, 0], 'dHoofd', [0, 0.8, 0], 1.15], ['bRomp', [0, 0, 0], 'bHoofd', [0, 0.72, 0], 1.0], ['mKom', [0, 0, 0], 'mBoven', [0, 0, 0], 0.95],
 ];
 const VOL = 'varying vec2 v; void main(){ v = position.xy; gl_Position = vec4(position.xy, 1.0, 1.0); }';
 
@@ -27,16 +27,18 @@ export class Diepte {
       float veld(vec2 p){ return texture2D(uVeld, p / vec2(uV, 1.0) / 1.25 * 0.5 + 0.5).r; }
       void main(){
         vec2 p = v * vec2(uV, 1.0), w = v * vec2(min(uV, 1.25), 1.0) + uSchuif;
-        float hoek = length((w - vec2(-0.75, 1.15)) * vec2(0.8, 0.72));
-        float g = mix(0.42, 0.135, smoothstep(0.0, 1.95, hoek));
-        g += 0.23 * exp(-dot((w - vec2(0.0, 0.12)) * vec2(1.0, 0.72), (w - vec2(0.0, 0.12)) * vec2(1.0, 0.72)) * 0.95);
+        // Exact afgestemd op terrein.jpg: lichte mistige top-midden (#a0a0a0), neutraal links (#666), donkere hoek rechtsboven (#252523)
+        float hoek = length((w - vec2(-0.18, 0.95)) * vec2(0.76, 0.62));
+        float g = mix(0.61, 0.145, smoothstep(0.0, 1.68, hoek));
+        g *= mix(1.0, 0.62, smoothstep(0.15, 1.18, w.x) * smoothstep(-0.25, 0.85, w.y));
+        g += 0.11 * exp(-dot((w - vec2(-0.08, 0.35)) * vec2(0.85, 0.68), (w - vec2(-0.08, 0.35)) * vec2(0.85, 0.68)) * 1.1);
         vec4 f = uM * vec4(v, 1.0, 1.0); vec3 d = normalize(f.xyz / f.w - uOog); float t = (${VLOER.toFixed(3)} - uOog.y) / min(d.y, -1e-4);
         vec2 k = uOog.xz + d.xz * t; float ver = length((k - vec2(-1.0, 2.0)) * vec2(1.0, 0.62)); g += 0.17 * exp(-ver * ver / 210.0) * step(d.y, -1e-4) * smoothstep(0.0, 0.10, -d.y);
 
         float licht = 0.5 * veld(p - uLicht * 0.07) + 0.5 * veld(p - uLicht * 0.2), donker = 0.45 * veld(p + uLicht * 0.08) + 0.55 * veld(p + uLicht * 0.24), hier = veld(p), lucht = smoothstep(-0.75, -0.25, v.y);
         g += 0.15 * max(0.0, licht - 0.3 * hier) * (0.5 + g) * mix(0.35, 1.0, lucht); g *= 1.0 - 0.40 * max(0.0, donker - 0.45 * licht) * lucht;
         g += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 80.0;
-        gl_FragColor = vec4(vec3(g), 1.0); }` }));
+        gl_FragColor = vec4(vec3(g, g * 0.992, g * 0.968), 1.0); }` }));
     m.frustumCulled = false; m.renderOrder = -10; scene.add(m);
     // 3. stof in de lucht, scherp rond de robots en wazig ervoor en erachter
     const r = (this.r = kans(77)), g = new THREE.InstancedBufferGeometry(); g.setAttribute('position', vlak.attributes.position); g.setIndex(vlak.index); g.instanceCount = STOF;
@@ -54,10 +56,11 @@ export class Diepte {
   stap(dt, robot) { // stof drijft, de propeller en Draadje blazen het weg
     this.t += dt; const p = this.plek.array, s = this.snel, z = this.zaad, [hx, hy, oy] = this.half, kalm = robot?.kalm ? 0.3 : 1, t = this.t, X = hx + 5, Y0 = VLOER + 0.2, Y1 = oy + hy + 3, H = Y1 - Y0;
     if (this.vers) { this.vers = false; for (let i = 0; i < STOF; i++) { p[i * 3] *= X; p[i * 3 + 1] = Y0 + p[i * 3 + 1] * H; p[i * 3 + 2] = -30 + p[i * 3 + 2] * 56; } }
-    const m = robot?.maat, wind = m?.buiten && m.fase === 'vrij' ? m.p : null, D = robot?.draadje, rem = Math.exp(-dt * 0.9);
+    const m = robot?.maat, wind = m?.buiten && m.fase === 'vrij' ? m.p : null, D = robot?.draadje, BR = robot?.broertje, rem = Math.exp(-dt * 0.9);
     for (let i = 0; i < STOF; i++) { const j = i * 3, q = i * 4; let x = p[j], y = p[j + 1], c = p[j + 2]; const f = z[q] * 40;
       if (wind) { const ex = x - wind.x, ey = y - wind.y, ez = c - wind.z, l2 = ex * ex + ey * ey + ez * ez; if (l2 < 30) { const k = dt * 9 * (1 - l2 / 30) / Math.sqrt(l2 + 0.3); s[j] += ex * k; s[j + 1] += (ey * 0.4 - 1.1) * k; s[j + 2] += ez * k; } }
       if (D && D.v > 0.5) { const ex = x - D.p.x, ey = y - VLOER - 1, ez = c - D.p.z, l2 = ex * ex + ey * ey + ez * ez; if (l2 < 8) { const k = dt * 3 * (1 - l2 / 8); s[j] += ex * k; s[j + 1] += k; s[j + 2] += ez * k; } }
+      if (BR && BR.v > 0.5) { const ex = x - BR.p.x, ey = y - VLOER - 0.8, ez = c - BR.p.z, l2 = ex * ex + ey * ey + ez * ez; if (l2 < 6.5) { const k = dt * 2.4 * (1 - l2 / 6.5); s[j] += ex * k; s[j + 1] += k; s[j + 2] += ez * k; } }
       s[j] *= rem; s[j + 1] *= rem; s[j + 2] *= rem; const g = dt * kalm;
       x += s[j] * dt + g * (0.20 * Math.sin(t * 0.17 + f) + 0.13 * Math.sin(y * 0.3 + t * 0.23) + 0.10); y += s[j + 1] * dt + g * (0.16 * Math.sin(t * 0.21 + f * 1.7) + 0.10 * Math.cos(x * 0.27 + t * 0.19) - 0.05); c += s[j + 2] * dt + g * 0.18 * Math.sin(t * 0.13 + f * 2.3);
       if (x > X) x -= 2 * X; else if (x < -X) x += 2 * X; if (y > Y1) y -= H; else if (y < Y0) y += H; if (c > 26) c -= 56; else if (c < -30) c += 56; p[j] = x; p[j + 1] = y; p[j + 2] = c; }

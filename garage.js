@@ -1,15 +1,17 @@
-// Scherm linksonder: oprollend scherm, rolluik, ruimte met lampen en een schaararm met grijper.
+﻿// Scherm linksonder (bouwGarage behouden voor schaduw.txt) + echte borsthangar achter het MNRV-schild:
+// het MNRV-schild zwaait als een gepantserde luikdeur open, de verlichte borsthangar licht op
+// en de schaararm takelt het vliegende derde broertje naar buiten en weer veilig naar binnen.
 import * as THREE from 'three';
-import { plek, zet, doos, draai, cil, buis, moer, plaat, rondVak, veelhoek, slang, k } from './vorm.js';
+import { plek, zet, doos, draai, cil, buis, moer, plaat, rondVak, veelhoek, k, Verzamel } from './vorm.js';
 import { SCHERMEN } from './figuur.js';
 import { GREEP, MAAT } from './maatje.js';
 
 const H = Math.PI / 2, V3 = THREE.Vector3, S = SCHERMEN.linksonder;
 const [ka, kb, kc, kd] = S.kader, [ga, gb, gc, gd] = S.glas, X = (ka + kc) / 2, Y = (kb + kd) / 2, GX = (ga + gc) / 2 - X, GY = Y - (gb + gd) / 2, GW = gc - ga, GH = gd - gb;
-const F = plek(X, Y, S.z), U = k(S.z) / 100, E = MAAT / U;                 // alles hieronder in beeldpunten van het kader, z min is naar binnen
-export const THUISPLEK = new V3(52, -7, -100);                              // midden van het maatje in de ruimte
-const LAT = 8, LH = 19, LZ = -29, LO = -77, LR = 12, LB = 62;               // rolluik: latten, hoogte, vlak, onderkant, bocht, begin van de bocht
-const ARM = { x: -62, y: -31, z: -164, n: 7, l: 56 };                       // schaararm
+const F = plek(X, Y, S.z), U = k(S.z) / 100, E = MAAT / U;
+export const THUISPLEK = new V3(52, -7, -100);
+const LAT = 8, LH = 19, LZ = -29, LO = -77, LR = 12, LB = 62;
+const ARM = { x: -62, y: -31, z: -164, n: 7, l: 56 };
 const parkeer = i => new V3(40 + i * 5, 0, 0), Q = i => new THREE.Matrix4().makeScale(U, U, U).setPosition(parkeer(i));
 
 export function garageBotten(bot, b) {
@@ -19,7 +21,7 @@ export function garageBotten(bot, b) {
 
 export function bouwGarage(v) {
   const fijn = d => ({ ...d, voeg: (g, ...x) => { g.userData.maal = 1.7; d.voeg(g, ...x); } }), h = { voeg: (g, ...x) => { g.userData.maal = 1.5; v.hoofd.voeg(g, ...x); }, punt: (...x) => v.hoofd.punt(...x) }, D = n => fijn(v.lijf.deel(n)), z = (...a) => zet(F, ...a), w = kc - ka, g = kd - kb;
-  // kader zoals de andere schermen, maar hol erachter
+  // kader zoals de andere schermen (ongewijzigd voor schaduw.txt; oog 3 krijgt een eigen vast glas)
   h.voeg(plaat(rondVak(w - 5, g - 5, 13), 12, 4, [rondVak(GW + 9, GH + 9, 15, GX, GY, THREE.Path)]), 'lak', F);
   h.voeg(plaat(rondVak(GW + 13, GH + 13, 16, GX, GY), 7, 2.6, [rondVak(GW, GH, 12, GX, GY, THREE.Path)]), 'donker', z(0, 0, -3), { tint: 0.75 });
   for (const s of [-1, 1]) for (const t of [-1, 1]) h.punt('schroef', F, s * (w / 2 - 14), t * (g / 2 - 14), 0, 1);
@@ -56,40 +58,81 @@ export function bouwGarage(v) {
     for (const [i, s] of [[28, 1], [29, -1]]) { const q = Q(i), f = D(s > 0 ? 'gVingA' : 'gVingB'); f.voeg(cil(3.6, 12, 12, 0.8), 'donker', q, { tint: 1.3 }); f.voeg(plaat(veelhoek([[-2, -3 * s], [2, 4 * s], [10, 10 * s], [20, 10 * s], [26, 4 * s], [24, 2 * s], [18, 5.4 * s], [11, 5 * s], [5, -2 * s]].slice()[s > 0 ? 'reverse' : 'slice'](), 1), 9, 1.4), 'staal', zet(q, 0, 4.5, 0, -H), { tint: 0.95 }); f.voeg(doos(7, 8, 2.4, 0.8), 'rubber', zet(q, 20, 0, -s * 4.4, 0, s * 0.35, 0), { tint: 2 }); } }
 }
 
+/* ---------- verlichte borsthangar achter het MNRV-schild ---------- */
+
+function bouwBorstHangar(mat) {
+  const kast = new THREE.Group(); kast.name = 'borstHangar';
+  const v = new Verzamel(kast, mat), M = new THREE.Matrix4().makeScale(0.01, 0.01, 0.01), z = (...a) => zet(M, ...a);
+  const voeg = (g, soort, m, o) => { g.userData.maal = 1.4; v.voeg(g, soort, m, o); };
+  const BW = 296, BH = 286, BD = 166;
+  // Donkere pantserwanden rond de borsthangar
+  voeg(doos(14, BH, BD, 4), 'gietsel', z(-BW / 2, 0, 0), { tint: 1.1 });
+  voeg(doos(14, BH, BD, 4), 'gietsel', z(BW / 2, 0, 0), { tint: 1.1 });
+  voeg(doos(BW, 14, BD, 4), 'gietsel', z(0, BH / 2, 0), { tint: 1.1 });
+  voeg(doos(BW, 18, BD, 4), 'gietsel', z(0, -BH / 2, 0), { tint: 1.1 });
+  voeg(doos(BW, BH, 10, 3), 'donker', z(0, 0, -BD / 2), { tint: 0.45 });
+  // Achterwand-details en lanceerrails op de vloer
+  voeg(plaat(rondVak(210, 170, 10), 6, 2), 'donker', z(0, 6, -BD / 2 + 8), { tint: 0.65 });
+  for (let i = 0; i < 6; i++) voeg(doos(276, 6, 18, 1.5), 'staal', z(0, -BH / 2 + 12, -BD / 2 + 22 + i * 24), { tint: 0.55 + (i % 2) * 0.12 });
+  for (const x of [-42, 42]) voeg(doos(12, 5, BD - 22, 1.5), 'staal', z(x, -BH / 2 + 16, 4), { tint: 0.9 });
+  // Zijwand-roosters + schuine hangarlampen
+  for (const s of [-1, 1]) {
+    const sm = z(s * (BW / 2 - 9), -12, -10, 0, -s * H, 0);
+    voeg(doos(112, 118, 6, 2), 'staal', sm, { tint: 0.55 });
+    for (let i = 0; i < 5; i++) voeg(doos(72, 6, 4, 1), 'zwart', zet(sm, 0, 34 - i * 17, 5));
+    // Lampbak bovenin
+    voeg(doos(28, 16, 42, 4), 'donker', z(s * (BW / 2 - 22), BH / 2 - 26, 8, 0, 0, -s * 0.65), { tint: 0.95 });
+    const lp = doos(18, 3, 30, 0.8); lp.userData.rand = 'geen';
+    voeg(lp, 'lamp', z(s * (BW / 2 - 28), BH / 2 - 33, 8, 0, 0, -s * 0.65), { tint: 1.1 });
+  }
+  // Stevige scharnierbussen aan de linkerrand voor het openslaande MNRV-schild
+  for (const y of [-96, 86]) {
+    voeg(cil(14, 46, 18, 2), 'staal', z(-BW / 2 - 14, y, BD / 2 + 4), { tint: 0.92 });
+    voeg(cil(8, 56, 14, 1), 'chroom', z(-BW / 2 - 14, y, BD / 2 + 4), { tint: 0.78 });
+  }
+  v.klaar();
+  kast.position.set(0, -0.06, 0.16);
+  kast.visible = false;
+  return kast;
+}
+
 /* ---------- beweging ---------- */
 
-const RIJ = 40, glad = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
+const glad = t => { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); };
 export { glad };
+
 export class Garage {
   constructor(b, mat) {
-    this.b = b; this.hoofd = b.hoofd; const r = b.hoofd.userData.rust; this.G = new THREE.Matrix4().makeTranslation(-r.x, -r.y, -r.z).multiply(new THREE.Matrix4().setPosition(new V3().setFromMatrixPosition(F))); // vaste ruimte van het kader, zonder schaal
-    this.lamp = mat.lamp; this.rol = 0; this.luik = 0; this.licht = 0; this.arm = { yaw: 0, pitch: 0, len: 1 }; this.kaak = 0; this.tipNu = new V3(); this.werk = new THREE.Matrix4();
-    const n = (RIJ + 1) * 2, uv = new Float32Array(n * 2), merk = new Float32Array(n * 3), nor = new Float32Array(n * 3), idx = [];
-    for (let i = 0; i <= RIJ; i++) for (let j = 0; j < 2; j++) { const q = i * 2 + j; uv.set([j, 1 - i / RIJ], q * 2); merk.set([0, 3, 1], q * 3); nor.set([0, 0, 1], q * 3); if (i < RIJ && !j) idx.push(q, q + 2, q + 1, q + 1, q + 2, q + 3); }
-    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(n * 3), 3)); g.setAttribute('normal', new THREE.BufferAttribute(nor, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setAttribute('merk', new THREE.BufferAttribute(merk, 3)); g.setIndex(idx);
-    this.glas = new THREE.Mesh(g, mat.glas); this.glas.frustumCulled = false; this.glas.receiveShadow = false; b.hoofd.add(this.glas); this.oudeRol = -1; this.rolGlas();
+    this.b = b; this.anker = b.borst; this.hoofd = b.borst;
+    this.G = new THREE.Matrix4().makeTranslation(-0.42, 0.02, 0.85); // direct achter het MNRV-schild
+    this.lamp = mat.lamp; this.rol = 0; this.luik = 0; this.deur = 0; this.licht = 0;
+    this.arm = { yaw: 0, pitch: 0, len: 1 }; this.kaak = 0; this.tipNu = new V3(); this.werk = new THREE.Matrix4();
+    this.plaatRust = b.plaat.position.clone();
+    this.kast = bouwBorstHangar(mat);
+    b.borst.add(this.kast);
+    // Leeg dummy-glas (oog 3 krijgt een eigen vast glas op b.hoofd)
+    this.glas = new THREE.Group(); this.glas.visible = false;
     for (const q in b) if (/^g[A-Z]/.test(q)) b[q].matrixAutoUpdate = false;
   }
-  // punt in kadermaten naar wereld
-  wereld(x, y, z, uit = new V3()) { return uit.set(x * U, y * U, z * U).applyMatrix4(this.G).applyMatrix4(this.hoofd.matrixWorld); }
-  naarKader(p, uit = new V3()) { return uit.copy(p).applyMatrix4(this.werk.copy(this.hoofd.matrixWorld).multiply(this.G).invert()).divideScalar(U); }
-  rolGlas() { // scherm schuift omhoog en wikkelt om de rol
-    if (Math.abs(this.oudeRol - this.rol) < 1e-4) return; this.oudeRol = this.rol; const p = this.glas.geometry.attributes.position, L = GH + 6, d = this.rol * (L + 4), top = GY + GH / 2 + 3, v = new V3(), rz = -14, R = 4.6;
-    for (let i = 0; i <= RIJ; i++) { const s = d - i / RIJ * L; let y = top + s, z = rz; if (y > 84) { const a = (y - 84) / R, q = R + Math.min(1.6, a * 0.03); y = 84 + 3.5 + Math.sin(a - 0.7) * q; z = -19 + Math.cos(a - 0.7) * q; } for (let j = 0; j < 2; j++) { v.set((GX + (j - 0.5) * (GW + 4)) * U, y * U, z * U).applyMatrix4(this.G); p.setXYZ(i * 2 + j, v.x, v.y, v.z); } }
-    p.needsUpdate = true;
+  wereld(x, y, z, uit = new V3()) { return uit.set(x * U, y * U, z * U).applyMatrix4(this.G).applyMatrix4(this.anker.matrixWorld); }
+  naarKader(p, uit = new V3()) { return uit.copy(p).applyMatrix4(this.werk.copy(this.anker.matrixWorld).multiply(this.G).invert()).divideScalar(U); }
+  zetBot(n, i, x, y, z, m3) {
+    const T = this.werk.identity(); if (m3) T.copy(m3); T.setPosition(x * U, y * U, z * U);
+    const o = this.b[n]; o.matrix.multiplyMatrices(this.anker.matrixWorld, this.G).multiply(T); o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false;
   }
-  zetBot(n, i, x, y, z, m3) { // bot op een plek in het kader, m3: draaiing in het kader
-    const T = this.werk.identity(); if (m3) T.copy(m3); T.setPosition(x * U, y * U, z * U); const o = this.b[n]; o.matrix.multiplyMatrices(this.hoofd.matrixWorld, this.G).multiply(T); o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false;
-  }
-  // Rolluik langs zijn rails: recht omhoog, bocht, dan onder het plafond naar achter.
+  // Het MNRV-schild zwaait op zijn linkerscharnier naar buiten open; oude hoofdlatten blijven onzichtbaar.
   zetLuik() {
-    const L = LAT * LH, max = L - 2, om = this.luik * max, R = new THREE.Matrix4();
-    for (let i = 0; i < LAT; i++) {
-      const s = LO + om + L - (i + 0.5) * LH, bo = LR * H; let y, z, a = 0;
-      if (s < LB) { y = s; z = LZ; } else if (s < LB + bo) { a = (s - LB) / LR; y = LB + Math.sin(a) * LR; z = LZ - LR + Math.cos(a) * LR; } else { a = H; y = LB + LR; z = LZ - LR - (s - LB - bo); }
-      this.zetBot('gLat' + i, i, GX, y, z, R.makeRotationX(-a));
-    }
-    this.zetBot('gBalk', LAT, GX, Math.min(82, GY - GH / 2 - 5 + this.rol * (GH + 10)), -14);
+    for (let i = 0; i < LAT; i++) { const o = this.b['gLat' + i]; o.matrix.makeScale(0.001, 0.001, 0.001); o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; }
+    { const o = this.b.gBalk; o.matrix.makeScale(0.001, 0.001, 0.001); o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; }
+    const open = glad(Math.max(this.rol, this.luik));
+    this.deur = open;
+    this.kast.visible = open > 0.015;
+    const pl = this.b.plaat, r = this.plaatRust;
+    const hx = -1.84, hz = 1.24, dx = r.x - hx, dz = r.z - hz;
+    const th = -open * 1.46; // zwaait tot ~84° naar links-voren open als een gepantserde hangar-deur
+    pl.rotation.set(0, th, 0);
+    pl.position.set(hx + dx * Math.cos(th) + dz * Math.sin(th), r.y, hz - dx * Math.sin(th) + dz * Math.cos(th));
+    pl.updateMatrixWorld(true);
   }
   // Schaararm: len is de lengte van voet tot pols in kadermaten.
   zetArm() {
@@ -99,11 +142,9 @@ export class Garage {
     const t = this.tipNu.copy(d).multiplyScalar(len).add(new V3(ARM.x, ARM.y, ARM.z)); this.zetBot('gPols', 27, t.x, t.y, t.z);
     const o = 0.62 * (1 - this.kaak); for (const [n, s] of [['gVingA', 1], ['gVingB', -1]]) this.zetBot(n, 0, t.x + 38, t.y, t.z + 3 + s * 6 * 0.6, M.makeRotationY(-s * o)); this.beta = be;
   }
-  // Richt de arm zo dat de grijper bij punt q (kadermaten) uitkomt.
   mik(q) { const x = q.x - 57 - ARM.x, y = q.y - ARM.y, z = q.z - 3 - ARM.z, l = Math.hypot(x, y, z); return { yaw: Math.max(-0.4, Math.min(0.4, Math.atan2(x, z))), pitch: Math.max(-0.3, Math.min(0.3, -Math.asin(y / l))), len: l }; }
-  // plek van het maatje als de grijper het vast heeft
   gegrepen(uit = new V3()) { return uit.set(this.tipNu.x + 57 - GREEP.x * E, this.tipNu.y - GREEP.y * E, this.tipNu.z + 3 - GREEP.z * E); }
   greep(p) { return new V3(p.x + GREEP.x * E, p.y + GREEP.y * E, p.z + GREEP.z * E); }
-  lampen(LAMP) { this.wereld(118, 42, -78, LAMP.p[1]); this.wereld(-118, 42, -78, LAMP.p[0]); LAMP.k.value = this.licht * 1.5; this.lamp?.color?.setScalar(this.licht * 1.6); }
-  schrijf() { this.rolGlas(); }
+  lampen(LAMP) { this.wereld(118, 42, -78, LAMP.p[1]); this.wereld(-118, 42, -78, LAMP.p[0]); LAMP.k.value = this.licht * 1.65; this.lamp?.color?.setScalar(this.licht * 1.7); }
+  schrijf() {}
 }

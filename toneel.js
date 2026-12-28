@@ -35,13 +35,13 @@ export class Toneel {
     const o = new THREE.DirectionalLight(0xffffff, 0.4); o.position.set(-3, 2, 16); o.target.position.set(0, 5, 0); this.scene.add(o, o.target);
   }
   vloer() {
-    const y = CAMERA.cy / 50 - LIJF.zool / 100, v = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({ opacity: 0.36 })); v.rotation.x = -Math.PI / 2; v.position.y = y; v.receiveShadow = true; this.scene.add(v);
+    const y = CAMERA.cy / 50 - LIJF.zool / 100, v = new THREE.Mesh(new THREE.PlaneGeometry(120, 120), new THREE.ShadowMaterial({ opacity: 0.50 })); v.rotation.x = -Math.PI / 2; v.position.y = y + 0.008; v.receiveShadow = true; v.renderOrder = 1; this.scene.add(v);
     v.material.onBeforeCompile = s => { // schaduw vloeit uit naarmate hij verder van de voeten valt
       s.vertexShader = s.vertexShader.replace('void main() {', 'varying vec2 vVer; void main() { vVer = position.xy * vec2(1.0, -1.0);'); s.fragmentShader = s.fragmentShader.replace('void main() {', 'varying vec2 vVer; void main() {').replace('opacity * ( 1.0 - getShadowMask() )', 'opacity * ( 1.0 - getShadowMask() ) * mix( 1.25, 0.3, smoothstep( 1.0, 24.0, length( vVer - vec2( 0.0, 3.0 ) ) ) )');
     };
     const n = 64, d = new Uint8Array(n * n * 4); for (let i = 0; i < n * n; i++) { const a = (i % n) / 31.5 - 1, b = Math.floor(i / n) / 31.5 - 1; d[i * 4 + 3] = 215 * Math.max(0, 1 - Math.hypot(a, b)) ** 1.7; }
     const t = new THREE.DataTexture(d, n, n); t.magFilter = THREE.LinearFilter; t.needsUpdate = true;
-    for (const s of [-1, 1]) { const m = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 8.4), new THREE.MeshBasicMaterial({ map: t, color: 0, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(s * LIJF.enkel[0] / 100, y + 0.012, LIJF.enkel[2] / 100 + 1); this.scene.add(m); }
+    this.voetSchaduw = [-1, 1].map(s => { const m = new THREE.Mesh(new THREE.PlaneGeometry(5.4, 8.4), new THREE.MeshBasicMaterial({ map: t, color: 0, transparent: true, depthWrite: false })); m.rotation.x = -Math.PI / 2; m.position.set(s * LIJF.enkel[0] / 100, y + 0.016, LIJF.enkel[2] / 100 + 1); m.renderOrder = 2; this.scene.add(m); return m; }); this.vloerY = y;
   }
   achtergrond() {
     this.diepte = new Diepte(this.scene);
@@ -57,7 +57,7 @@ export class Toneel {
     const dpr = Math.min(window.devicePixelRatio || 1, 2), s = Math.max(0.6, Math.min(dpr, Math.sqrt(6e6 / (w * h))) * this.rem); if (this.maat[0] === w && this.maat[1] === h && this.scherpte === s) return; // nooit meer dan 6 miljoen punten
     this.scherpte = s; this.maat = [w, h]; this.renderer.setPixelRatio(s); this.renderer.setSize(w, h, false); this.camera.aspect = w / h;
     const q = document.getElementById('rand'), c = q && getComputedStyle(q), n = k => parseFloat(c?.['padding' + k]) || 0; this.rand = { t: n('Top'), r: n('Right'), b: n('Bottom'), l: n('Left') }; // inkeping en thuisbalk
-    this.ruimte.zet(w, h, this.rand); if (this.robot) { this.robot.vinger = this.vinger(); this.robot.show.stel(this.ruimte); this.schaduwZ = 9; } this.vuil = true;
+    this.ruimte.zet(w, h, this.rand); if (this.robot) { this.robot.vinger = this.vinger(); this.schaduwZ = 9; } this.vuil = true;
   }
   vinger() { return (matchMedia('(any-pointer: coarse)').matches ? 26 : 9) / this.maat[1] * 2; } // kleinste raakmaat in beeld
   ndc(e) { const r = this.doek.getBoundingClientRect(); return [(e.clientX - r.left) / r.width * 2 - 1, 1 - (e.clientY - r.top) / r.height * 2]; }
@@ -66,15 +66,15 @@ export class Toneel {
     d.style.touchAction = 'none'; const c = this.camera, doe = (n, ...x) => { try { return this.robot?.[n](...x); } catch (e) { console.error(e); } };
     const los = e => {
       if (vast) doe('laat'); else if (begin && e.type === 'pointerup' && begin.weg < 8 && performance.now() - begin.t < 450) this.tik(...this.ndc(e), doe);
-      if (this.sleep && begin && e.type === 'pointerup' && begin.weg < 8 && this.opShow(...this.ndc(e)) === 'doek') this.robot.show.galerie?.tik(...this.robot.show.doekUV);
+      
       vinger.delete(e.pointerId); knijp = 0; vast = false; begin = null; this.sleep = false; d.style.cursor = '';
     };
     d.addEventListener('pointerdown', e => {
       vinger.set(e.pointerId, [e.clientX, e.clientY]); try { d.setPointerCapture(e.pointerId); } catch {}
       if (vinger.size > 1) { if (vast) doe('laat'); vast = false; begin = null; return; }
       begin = { weg: 0, t: performance.now() };
-      this.sleep = !!this.robot?.show?.bezig && !this.robot.show.galerie?.inMenu && this.opShow(...this.ndc(e)) === 'doek';   // over het doek slepen rolt de pagina
-      if (this.sleep) { d.style.cursor = 'grabbing'; return; }
+      this.sleep = false;
+      
       doe('wijs', ...this.ndc(e), c);
       vast = !!doe('pak', ...this.ndc(e), c, (e.pointerType === 'touch' ? 22 : 12) / this.maat[1] * 2); if (vast) d.style.cursor = 'grabbing';
     });
@@ -87,7 +87,7 @@ export class Toneel {
         return;
       }
       if (begin) begin.weg += Math.hypot(e.clientX - o[0], e.clientY - o[1]);
-      if (this.sleep && vinger.size === 1) { this.robot.show.galerie?.rol((o[1] - e.clientY) / this.maat[1] * 1.7); vinger.set(e.pointerId, [e.clientX, e.clientY]); return; }
+      
       if (this.kijk.nr !== -1 && vinger.size === 1) { vinger.set(e.pointerId, [e.clientX, e.clientY]); return; }
       if (vinger.size === 1 && !vast && (!begin || begin.weg >= 8)) {
         b.dy -= (e.clientX - o[0]) * 0.006; b.dp = Math.max(-0.25, Math.min(0.5, b.dp + (e.clientY - o[1]) * 0.004));
@@ -96,20 +96,15 @@ export class Toneel {
       if (vinger.size === 2) { const [p, q] = [...vinger.values()], l = Math.hypot(p[0] - q[0], p[1] - q[1]); if (knijp) { this.zoom(l / knijp); } knijp = l; }
     });
     d.addEventListener('pointerup', los); d.addEventListener('pointercancel', los);
-    d.addEventListener('wheel', e => { e.preventDefault(); const S = this.robot?.show; if (S?.bezig && !S.galerie?.inMenu && this.opShow(...this.ndc(e)) === 'doek') { S.galerie.wakker(); S.galerie.rol(e.deltaY / 900); return; } this.zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
-    d.addEventListener('dblclick', () => { if (this.kijk.nr === -1) this.recht(); }); window.addEventListener('keydown', e => { if (e.key !== 'Escape') return; const S = this.robot?.show; if (S?.bezig) { if (!S.galerie?.aan) S.sluit(); } else this.bekijk(-1); });
+    d.addEventListener('wheel', e => { e.preventDefault(); this.zoom(Math.exp(-e.deltaY * 0.001)); }, { passive: false });
+    d.addEventListener('dblclick', () => { if (this.kijk.nr === -1) this.recht(); }); window.addEventListener('keydown', e => { if (e.key === 'Escape') this.recht(); });
     d.addEventListener('webglcontextlost', e => { e.preventDefault(); });
     d.addEventListener('webglcontextrestored', () => { this.renderer.shadowMap.needsUpdate = true; });
   }
-  zet(robot) { this.robot = robot; this.scene.add(robot.wortel); robot.camera = this.camera; robot.doek = this.doek; robot.opShow = () => this.bekijk('show'); robot.ruimte = this.ruimte; robot.vinger = this.vinger(); robot.show.stel(this.ruimte); this.schaduwZ = 9; this.stappen.push(dt => robot.stap(dt)); }
+  zet(robot) { this.robot = robot; this.scene.add(robot.wortel); robot.camera = this.camera; robot.doek = this.doek; robot.ruimte = this.ruimte; robot.vinger = this.vinger(); this.schaduwZ = 9; this.stappen.push(dt => robot.stap(dt)); }
   // kraanbediening of beamerscherm onder de vinger
   opShow(x, y) { const S = this.robot?.show; if (!S) return null; const c = this.camera, r = (this.straal ??= new THREE.Raycaster()); r.setFromCamera((this.punt2 ??= new THREE.Vector2()).set(x, y), c); return S.raak(r.ray); }
   tik(x, y, doe) {
-    const S = this.robot?.show, w = this.opShow(x, y);
-    if (w === 'knop') { if (S.start()) this.bekijk('show'); return; }
-    if (w === 'doek') { S.galerie?.tik(...S.doekUV); return; }
-    if (S?.bezig) { S.galerie?.wakker(); return; }                // tijdens de voorstelling haalt een tik alleen de knoppen terug
-    if (this.kijk.nr !== -1) { this.bekijk(-1); return; }
     doe('tik', x, y, this.camera);
   }
   bekijk(i) {
@@ -138,8 +133,8 @@ export class Toneel {
     const k = kader(this.maat[0], this.maat[1], this.rand, z), half0 = k.half, hoog0 = k.hoog, mid0 = k.midden; { const t = this.kijk, a = t.k; if (a > 0) { k.hoog *= Math.pow(t.h / k.hoog, a); k.midden += (t.m - k.midden) * a; k.zij += (t.x - k.zij) * a; } } const D = k.D, oy = k.midden, q = this.sluip, yaw = b.yaw + q.x * 0.05, pitch = b.pitch + q.y * 0.016; c.fov = 2 * Math.atan(k.hoog / 2 / D) * 180 / Math.PI; c.near = D * 0.3; c.far = D * 3; c.updateProjectionMatrix();
     c.position.set(Math.sin(yaw) * Math.cos(pitch) * D, oy + Math.sin(pitch) * D, Math.cos(yaw) * Math.cos(pitch) * D); c.lookAt(0, oy, 0); if (k.zij) c.translateX(k.zij); this.robot?.oog.copy(c.position);
     this.diepte.kader(c.aspect, half0, k.hoog, oy, k.hoog / this.maat[1], hoog0, mid0);
-    if (Math.abs(this.schaduwZ - u) > 0.02) { this.schaduwZ = u; const k = this.sleutel, q = k.shadow.camera, sy = mix((top + voet) / 2, 7); k.target.position.y = sy; k.position.set(-7 - 6 * (1 - u), sy + mix(24, 12), mix(26, 15)); const rr = 16; Object.assign(q, { left: -mix(this.links = 16, 9), right: mix(rr, 9), top: mix(17, 9), bottom: -mix(19, 9), near: 2, far: mix(78, 40) }); q.updateProjectionMatrix(); const br = 2048; if (k.shadow.mapSize.x !== br) { k.shadow.mapSize.x = br; k.shadow.map?.dispose(); k.shadow.map = null; } }
-    if (this.robot) { this.robot.teken(this.renderer); this.beeld = (this.beeld ?? 0) + 1; if (!this.zuinig || this.beeld % 2) this.renderer.shadowMap.needsUpdate = true; }
+    if (Math.abs(this.schaduwZ - u) > 0.02) { this.schaduwZ = u; const k = this.sleutel, q = k.shadow.camera, sy = mix((top + voet) / 2, 7); k.target.position.y = sy; k.position.set(-7 - 6 * (1 - u), sy + mix(24, 12), mix(26, 15)); const rr = 16; Object.assign(q, { left: -mix(this.links = 26, 12), right: mix(26, 12), top: mix(20, 10), bottom: -mix(20, 10), near: 2, far: mix(92, 46) }); q.updateProjectionMatrix(); const br = 2048; if (k.shadow.mapSize.x !== br) { k.shadow.mapSize.x = br; k.shadow.map?.dispose(); k.shadow.map = null; } }
+    if (this.robot) { this.robot.teken(this.renderer); if (this.voetSchaduw) this.robot.been.forEach((bn, i) => { const m = this.voetSchaduw[i], hf = Math.max(0, bn.voet.y - bn.rust.y); m.position.set(bn.voet.x + Math.sin(bn.yaw) * 1.0, this.vloerY + 0.012, bn.voet.z + Math.cos(bn.yaw) * 1.0); m.rotation.z = bn.yaw; m.material.opacity = Math.max(0.25, 1 - hf * 0.45); }); this.beeld = (this.beeld ?? 0) + 1; if (!this.zuinig || this.beeld % 2) this.renderer.shadowMap.needsUpdate = true; }
     this.diepte.teken(this.renderer, c, this.robot, k.hoog, D, b.yaw, [q.x * 0.05, q.y * 0.03]); this.renderer.render(this.scene, c); this.vuil = false;
   }
   start() {
