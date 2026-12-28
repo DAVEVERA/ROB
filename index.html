@@ -35,9 +35,7 @@ main img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;objec
 <link rel="modulepreload" href="./schermen.js">
 <link rel="modulepreload" href="./skelet.js">
 <link rel="modulepreload" href="./toneel.js">
-<link rel="modulepreload" href="./tvs.js">
 <link rel="modulepreload" href="./portfolio.js">
-<link rel="modulepreload" href="./rups.js">
 <link rel="modulepreload" href="./beamer.js">
 <link rel="modulepreload" href="./galerie.js">
 <link rel="modulepreload" href="./vorm.js">
@@ -62,7 +60,6 @@ try {
   robot = await load('schaduw.txt', { kalm: minder.matches }); minder.addEventListener('change', e => { robot.kalm = e.matches; });
   toneel.zet(robot); toneel.teken(); toneel.start();
   wortel.classList.remove('stil'); keer(0); window.robot = robot; window.toneel = toneel; setTimeout(() => robot.gebaar.naam === 'rust' && robot.doe('zwaaien', 3), 900);
-  import('./portfolio.js').then(p => p.speelPortfolio(robot.tvs)).catch(console.error);
 } catch (e) {
   console.error(e); const n = keer();
   if (n < 2) { keer(n + 1); if (keer() === n + 1) setTimeout(() => location.reload(), 1200 * (n + 1)); } else keer(0);

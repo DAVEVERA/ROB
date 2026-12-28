@@ -4,8 +4,6 @@ import { P, W, stuk, zuiger, naar, plek, zet, doos, draai, cil, buis, moer, ring
 import { HALS, BORST, LIJF } from './figuur.js';
 import { MERK } from './merk.js';
 import { draadjeBotten, bouwDraadje } from './draadje.js';
-import { tvBotten, bouwTvs } from './tvs.js';
-import { rupsBotten, bouwRups } from './rups.js';
 import { bouwGerei } from './klus.js';
 import { VLIES, rand } from './kern.js';
 import { benen } from './benen.js';
@@ -40,12 +38,12 @@ export function botten() {
     for (const { naam, ouder: o, plek: p } of vingerBotten(t, n)) bot(naam, b[o], p);
     bot('dij' + n, b.heup, q(LIJF.heup)); bot('scheen' + n, b['dij' + n], q(LIJF.knie)); bot('voet' + n, b['scheen' + n], q(LIJF.enkel));
   }
-  maatjeBotten(bot, b); garageBotten(bot, b); draadjeBotten(bot, b); rupsBotten(bot, b); tvBotten(bot, b);
+  maatjeBotten(bot, b); garageBotten(bot, b); draadjeBotten(bot, b);
   for (let i = 0; i < ZUIGERS; i++) { bot('buis' + i, wortel, W(561, 1402)); bot('stang' + i, wortel, W(561, 1402)); }
   return b;
 }
 
-export function romp(v) { borst(v); rotor(v.rotor); links(v.schouderL); rechts(v.schouderR); taille(v); rug(v); arm(v, 'L', -1); arm(v, 'R', 1); benen(v); bouwMaatje(v); bouwGarage(v); bouwGerei(v); bouwDraadje(v); bouwTvs(v); bouwRups(v); }
+export function romp(v) { borst(v); rotor(v.rotor); links(v.schouderL); rechts(v.schouderR); taille(v); rug(v); arm(v, 'L', -1); arm(v, 'R', 1); benen(v); bouwMaatje(v); bouwGarage(v); bouwGerei(v); bouwDraadje(v); }
 
 // Borst: het beeldmerk als metalen schild in een frame, met roosters, beugels en ribbelslangen.
 // Rand langs een gesloten omtrek. profiel: [afstand naar buiten, hoogte], van buiten naar binnen.

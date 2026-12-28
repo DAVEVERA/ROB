@@ -110,7 +110,7 @@ export class Klussen {
     G.updateMatrixWorld(true); this.tip.set(0, 0, LENGTE[this.kop ?? 'las'] * MAAT).applyMatrix4(b['mKop' + (this.kop ?? 'las')].matrixWorld); if (this.uit < 0.3) this.tip.set(0, 99, 0);
   }
   stap(dt) {
-    const R = this.m.robot, r = this.r, b = this.b; this.t += dt; this.arm(dt); this.lier(dt); if (!['help', 'beamer'].includes(this.m.doen?.naam)) this.lierIn(); this.licht *= Math.exp(-dt * 16);
+    const R = this.m.robot, r = this.r, b = this.b; this.t += dt; this.arm(dt); this.lier(dt); if (this.m.doen?.naam !== 'help') this.lierIn(); this.licht *= Math.exp(-dt * 16);
     // boutje draait echt in en uit
     const B_ = b.losBoutje; B_.position.z = (B_.userData.z0 ??= B_.position.z) + this.los * 0.13; B_.rotation.z = this.los * 9; if (this.los > 0.3) B_.rotation.y = 0.1 * Math.sin(this.t * 17) * this.los; else B_.rotation.y = 0;
     // kapotte plek knettert af en toe

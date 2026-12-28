@@ -207,13 +207,12 @@ export class Maatje {
     const R = this.robot, r = this.r, d = { naam, t: 0, duur: 5, s: r() < 0.5 ? -1 : 1, a: r() * 6.28, f: 0 }; this.laatste = naam; if (this.doen?.naam === 'hand' && R.gebaar.naam === 'landen') R.doe('rust');
     if (naam === 'naast') d.duur = 4 + r() * 4; if (naam === 'rond') { d.duur = 6.5; d.kijkmee = true; } if (naam === 'bezoeker') d.duur = 4.5; if (naam === 'inspecteer') { d.duur = 5; d.bot = ['plaat', 'handL', 'schouderR', 'voetR', 'hoofd'][Math.floor(r() * 5)]; d.kijkmee = r() < 0.6; }
     if (naam === 'hand') { d.duur = 13; d.kijkmee = true; R.doe('landen', 14); } if (naam === 'huiver') { d.duur = 1.6; this.lijf.huiver = 1; } if (naam === 'hoest') { d.duur = 3.4; d.kijkmee = true; } if (naam === 'salto') d.duur = 1.7; if (naam === 'repareer') { d.duur = 6; d.kijkmee = false; } if (naam === 'wek') d.duur = 4.5; if (naam === 'wijs') d.duur = 5; if (naam === 'dans') d.duur = 3.5; if (naam === 'plaag') d.duur = 6.8; if (naam === 'help') d.duur = 18;
-    if (naam === 'beamer') { d.duur = 999; d.kijkmee = true; }
     if (naam === 'klus') this.klus.begin(d, wat); this.doen = d;
   }
   kies() {
     const R = this.robot, r = this.r, g = R.gebaar.naam; if (this.volgende) { const n = this.volgende; this.volgende = null; return n; }
     if (R.naam === 'storing') return 'repareer'; if (R.naam === 'moe') return 'wek';
-    const kl_ = this.klus, nood = kl_.kapot || kl_.los > 0.4 || kl_.stof > 0.6; const l = [['klus', R.vast || g !== 'rust' ? 0 : nood ? 14 : 3.4], ['plaag', R.draadje.bezig || ['opkomst', 'stil', 'klim', 'been', 'kiekeboe', 'tv', 'raam'].includes(R.draadje.doen.naam) ? 0 : 1.5], ['naast', 3], ['rond', 1.4], ['bezoeker', 1.6], ['inspecteer', 2], ['hand', g === 'rust' && !R.vast ? 1.3 : 0], ['huiver', 0.7], ['hoest', 0.7], ['salto', 0.9]].filter(([n]) => n !== this.laatste); let s = l.reduce((q, x) => q + x[1], 0) * r(); for (const [n, w] of l) if ((s -= w) <= 0) return n; return 'naast';
+    const kl_ = this.klus, nood = kl_.kapot || kl_.los > 0.4 || kl_.stof > 0.6; const l = [['klus', R.vast || g !== 'rust' ? 0 : nood ? 14 : 3.4], ['plaag', R.draadje.bezig || ['opkomst', 'stil', 'klim', 'been', 'kiekeboe', 'raam'].includes(R.draadje.doen.naam) ? 0 : 1.5], ['naast', 3], ['rond', 1.4], ['bezoeker', 1.6], ['inspecteer', 2], ['hand', g === 'rust' && !R.vast ? 1.3 : 0], ['huiver', 0.7], ['hoest', 0.7], ['salto', 0.9]].filter(([n]) => n !== this.laatste); let s = l.reduce((q, x) => q + x[1], 0) * r(); for (const [n, w] of l) if ((s -= w) <= 0) return n; return 'naast';
   }
   hoofdPunt(x, y, z, uit) { return this.b.hoofd.localToWorld(uit.set(x, y, z)); }
   palm(uit, op_) { const a = this.robot.arm.R.r, h = this.b.handR, f = 1.55 / 100; uit.copy(a.P).addScaledVector(a.neer, -92 * f).addScaledVector(a.n, -22 * f).sub(h.userData.rust); h.localToWorld(uit); op_.copy(a.n).negate().transformDirection(h.matrixWorld); return uit; }
@@ -222,8 +221,6 @@ export class Maatje {
     switch (d.naam) {
       case 'naast': this.hoofdPunt(d.s * 7.4, 2.6 + Math.sin(t * 0.8) * 0.4, 2.2, doel); k.copy(R.punt); l.kwispel = 0.4; break; // meekijken
       case 'klus': klaar = this.klus.werk(d, dt, doel); break;
-      case 'beamer': klaar = this.robot.show.maatjeGedrag(d, dt, doel, k, L); break;   // de voorstelling neemt het over
-      case 'tv': { const q = R.tvs.kast[R.tvs.actief]; if (!q) { klaar = true; doel.copy(this.p); break; } const b = q.k.b / 200 * q.s, h = q.k.h / 100 * q.s; v1.set(Math.cos(q.bot.rotation.y), 0, -Math.sin(q.bot.rotation.y)); doel.copy(q.mid).addScaledVector(v1, b + 1.5).addScaledVector(q.uit, 3.4); doel.y += h * 0.42 + Math.sin(t * 0.9) * 0.3; k.copy(q.mid); if (t % 7 > 5.4) k.copy(R.oog); l.kwispel = 0.5; klaar = false; break; } // samen tv kijken
       case 'rond': { const a = d.a + d.s * t * 1.15; const Q = R.ruimte, rx = kl(Q.x(3) - 2, 8.4, 13), lucht = kl(Q.top(0) - 17, 0, 8); doel.set(Math.sin(a) * rx, 9.5 + lucht * 0.45 + Math.sin(a * 0.5) * (4 + lucht * 0.35), Math.cos(a) * 9); k.copy(doel).add(v1.set(Math.cos(a) * d.s, 0, -Math.sin(a) * d.s).multiplyScalar(6)); L.kracht = 0.85; break; }
       case 'bezoeker': { v1.copy(R.oog).sub(v2.set(0, 7, 0)); const D = v1.length(); doel.set(0, 7, 0).addScaledVector(v1.normalize(), Math.min(D * 0.5, 27)); doel.x += Math.sin(t * 0.7) * 1 + 1.6 * d.s; doel.y += D < 40 ? 1.4 : 0.5; k.copy(R.oog); L.iris = 1.5; L.rek = 6 + 8 * Math.max(0, Math.sin(t * 2.2)); this.scheef = 0.32 * d.s * Math.sin(Math.min(1, t) * 1.57); break; }
       case 'inspecteer': { const b = this.b[d.bot]; b.getWorldPosition(v1); if (d.bot === 'hoofd') this.hoofdPunt(-5.2, 3, 1, v1); if (d.bot === 'plaat') this.b.plaat.localToWorld(v1.set(0.4, -0.1, 0.5).sub(v2.set(0, -0.98, 0))); const weg = v2.set((v1.x * 0.35 + d.s * 0.8) * (1 - R.ruimte.smal), 0.5, 4.2).normalize(); doel.copy(v1).addScaledVector(weg, 2.6 - 0.5 * Math.max(0, Math.sin(t * 1.4))); doel.y = Math.max(doel.y, -14.6); k.copy(v1); L.iris = 0.7; this.scheef = 0.3 * Math.sin(t * 1.1); break; }
@@ -263,7 +260,6 @@ export class Maatje {
     if (p.y < -15.2) { p.y = -15.2; v.y = Math.max(0, v.y); }
   }
   omweg(doel) { // vlieg om het hoofd en de romp heen in plaats van erdoor
-    { const T = this.robot.tvs, voor = T.lamp.position.z - 1; if (doel.x < T.rechts + 1.4 && doel.z < voor && (T.naam === 'toren' || doel.y < VLOER + 21 * T.schaal)) doel.z = Math.max(doel.z, voor); } // niet door de tv's
     for (const [c, rx, ry, rz, bot] of [[E1, 5.3, 4.1, 2.7, this.b.hoofd], [E2, 5.5, 4.4, 2.5, null]]) {
       const w = bot ? bot.localToWorld(v1.copy(c)) : v1.copy(c), a = v2.copy(this.p).sub(w), d = v3.copy(doel).sub(this.p), l2 = d.lengthSq(); if (l2 < 0.5) continue; const f = kl(-a.dot(d) / l2, 0, 1); a.addScaledVector(d, f); const u = Math.sqrt((a.x / (rx + 1.6)) ** 2 + (a.y / (ry + 1.6)) ** 2 + (a.z / (rz + 1.6)) ** 2);
       if (u < 1 && f > 0.02 && f < 0.98) { if (u < 0.15) a.set(0.3, 0.6, 1); a.z += 0.8; const n = Math.sqrt((a.x / (rx + 1.9)) ** 2 + (a.y / (ry + 1.9)) ** 2 + (a.z / (rz + 1.9)) ** 2); return doel.copy(w).addScaledVector(a, 1.06 / n); }
@@ -315,13 +311,8 @@ export class Maatje {
   los() { this.naar('vrij'); this.v.set(0, 0, 2.2).transformDirection(this.b.hoofd.matrixWorld).multiplyScalar(2.4); this.v.y = -2; this.begin('naast'); this.doen.duur = 2.6; this.volgende = 'salto'; if (this.robot.naam !== 'storing') this.robot.mood('blij', 2.5); }
   leef(dt) {
     const R = this.robot, l = this.lijf, doel = new V3(); if (!this.doen) this.begin(this.kies()); this.schrikT = Math.max(0, (this.schrikT ?? 0) - dt);
-    if (this.doen.naam === 'beamer') { // niets anders aan zijn hoofd tot de voorstelling hem loslaat
-      if (this.gedrag(dt, doel)) { this.doen = null; if (R.show?.haastig) { R.show.haastig = 0; this.terug(); return; } this.begin(this.kies()); return; }
-      return this.vlieg(dt, doel, R.show?.hangt ? 18 : 13, 5.6);
-    }
     // reageren op de grote robot
     const g = R.gebaar.naam; if (g !== this.gebaarGezien) { this.gebaarGezien = g; const n = { zwaaien: 'dans', juichen: 'salto', wijzen: 'wijs' }[g]; if (n && this.doen.naam !== 'klus') this.begin(n); }
-    if (R.tvs.actief >= 0 && !['tv', 'help'].includes(this.doen.naam) && R.naam !== 'storing') this.begin('tv');
     if (R.naam === 'storing' && this.doen.naam !== 'repareer') this.begin('repareer'); if (R.naam === 'moe' && this.doen.naam !== 'wek' && R.zelfMoe && this.doen.t > 1) this.begin('wek');
     if (this.vastgepakt) { l.trap = 1; l.doel.kracht = 1; l.doel.rek = 12; l.doel.lid = 1; l.doel.iris = 0.6; this.kijkpunt.copy(R.oog); if (this.r() < dt * 3) l.puf(1, 0.8); doel.copy(this.vastgepakt); doel.x += Math.sin(this.t * 23) * 0.12; this.vlieg(dt, doel, 60, 12); this.zitK = 0; return; }
     if (this.gedrag(dt, doel)) { this.zitK = 0; this.begin(this.kies()); }

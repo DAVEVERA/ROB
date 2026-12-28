@@ -8,7 +8,7 @@ export function kader(w, h, { t = 0, r = 0, b = 0, l = 0 } = {}, z = 0) {
   const u = Math.min(1, z), mix = (a, q) => a + (q - a) * u, in_ = z > 1 ? 1 - (z - 1) * 1.6 : 1, D = mix(66, 24);
   const W = Math.max(40, w - l - r), H = Math.max(40, h - t - b - 10 * (1 - u)), hoog = mix(TOP - VLOER + 3.4, 15.6) * in_, breed = mix(SMAL, 12.4) * in_;
   const nodig = Math.max(hoog, breed * H / W), extra = nodig - hoog, beeld = nodig * h / H; // staand scherm: meer lucht boven dan vloer onder
-  const midden = mix((TOP + VLOER) / 2 - 0.4, 7.5 + (z > 1 ? (z - 1) * 6 : 0)) + extra * mix(0.1, 0) + (t - b) / 2 / h * beeld, half = beeld * w / h / 2 * W / w, mid = -1.45 * kl((13.8 - half) / 2.1, 0, 1) * (1 - u), zij = (l - r) / 2 / h * beeld; // smal: robot iets naar rechts, dan passen de tv's links
+  const midden = mix((TOP + VLOER) / 2 - 0.4, 7.5 + (z > 1 ? (z - 1) * 6 : 0)) + extra * mix(0.1, 0) + (t - b) / 2 / h * beeld, half = beeld * w / h / 2 * W / w, mid = 0, zij = (l - r) / 2 / h * beeld;
   return { D, hoog: beeld, midden, zij: mid - zij, half, mid };
 }
 // speelruimte in de wereld, bij het hele lijf in beeld

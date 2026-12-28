@@ -479,8 +479,8 @@ function maakLicht() {
 // Bol zwart glas met lichte pixels eronder. De softbox spiegelt mee met kijkhoek en stand van het hoofd.
 function maakGlas() {
   return new THREE.ShaderMaterial({
-    uniforms: { uLicht: { value: 1 }, tBeeld: { value: null }, uAtlas: { value: new THREE.Vector2(256, 248) }, uVak: { value: Array.from({ length: 11 }, () => new THREE.Vector4()) } },
-    vertexShader: `attribute vec3 merk; uniform vec4 uVak[11]; varying vec2 vU; varying vec3 vN, vW; flat varying vec4 vVak; void main(){ vU = uv; vN = mat3(modelMatrix) * normal;
+    uniforms: { uLicht: { value: 1 }, tBeeld: { value: null }, uAtlas: { value: new THREE.Vector2(256, 248) }, uVak: { value: Array.from({ length: 8 }, () => new THREE.Vector4()) } },
+    vertexShader: `attribute vec3 merk; uniform vec4 uVak[8]; varying vec2 vU; varying vec3 vN, vW; flat varying vec4 vVak; void main(){ vU = uv; vN = mat3(modelMatrix) * normal;
       vVak = uVak[int(merk.y + 0.5)]; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`,
     fragmentShader: `varying vec2 vU; varying vec3 vN, vW; flat varying vec4 vVak; uniform float uLicht; uniform sampler2D tBeeld; uniform vec2 uAtlas;
       float vak(vec2 q, vec2 c, float a, vec2 h, vec2 s){ q -= c; q = mat2(cos(a), -sin(a), sin(a), cos(a)) * q;
