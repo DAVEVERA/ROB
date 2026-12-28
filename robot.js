@@ -161,6 +161,10 @@ export class Robot {
         const y = f.clone().negate(), z = v(d.palm).negate(); if (kantel) y.applyAxisAngle(z, kantel * s); z.addScaledVector(y, -z.dot(y)).normalize(); const x = new THREE.Vector3().crossVectors(y, z);
         const H = new THREE.Quaternion().setFromRotationMatrix(terugM.makeBasis(x, y, z)); if (a.nieuw) { a.zoek(w, H, el); a.nieuw = false; } else a.los(w, H, el, 4); vorm = VINGERS[d.vorm];
       }
+      if (n === 'R' && ['knopreik', 'knopvast', 'knopdruk'].includes(this.gebaar.naam)) {
+        // De onderarm draait mee. Polsbuiging en zijwaartse uitslag blijven binnen de gewrichtsgrenzen.
+        a.doel.set([1.27, -0.17, -1.30, 1.29, 0.73, -0.34, 0.29]);
+      }
       a.stap(dt, VEER.arm, vorm, VEER.vinger);
     }
   }

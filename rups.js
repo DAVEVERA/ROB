@@ -461,6 +461,7 @@ export class Rups {
     this.rijden(dt, wilV);
     this.ogen.forEach((o, i) => this.oogStap(o, dt, bui[i]));
     this.armStap(dt, armL, armR);
+    this.houdAfstand();
     this.schrijf(dt);
   }
 
@@ -553,6 +554,36 @@ export class Rups {
   }
 
   /* ---------- alles naar de botten schrijven ---------- */
+  houdAfstand() {
+    const d = this.R.draadje;
+    if (!d || d.klim + d.hijs + d.lucht > this.hoog + 5.4) return;
+    // Omhullende cirkel van banden, grijpers en schermen, ook tijdens draaien.
+    const dx = this.p.x - d.p.x, dz = this.p.z - d.p.z;
+    const afstand = Math.hypot(dx, dz);
+    const vrij = 2.85 + (d.valt ? 5.3 : 2.65);
+    if (afstand >= vrij) return;
+    const x = afstand ? dx / afstand : 1, z = afstand ? dz / afstand : 0;
+    const duw = vrij - afstand;
+    const deel = this.hoog > 0.02 || this.R.show?.stuurt ? 0 : d.hand ? 1 : 0.65;
+    this.p.x += x * duw * deel;
+    this.p.z += z * duw * deel;
+    if (deel < 1) {
+      d.p.x -= x * duw * (1 - deel);
+      d.p.z -= z * duw * (1 - deel);
+      for (const naam of ['dRomp','dDijL','dDijR','dScheenL','dScheenR','dVoetL','dVoetR']) {
+        const bot = this.b[naam];
+        if (!bot) continue;
+        bot.position.x -= x * duw * (1 - deel);
+        bot.position.z -= z * duw * (1 - deel);
+        bot.updateMatrixWorld(true);
+      }
+    }
+    if (this.doel && this.doen.naam !== 'volg') {
+      this.wilPsi = Math.atan2(x,z) + 1.15;
+      this.doel = null;
+    }
+  }
+
   schrijf(dt) {
     const b = this.b, R = this.R;
     // romp met vering
@@ -577,6 +608,11 @@ export class Rups {
       const bo = b['rOog' + o.o.n], f = i === 1 ? 1 : 0.4, sn = i === 1 ? 7.5 : 4.5;
       veer(o.scheef, (this.dein.p.v * 0.0008 + this.dein.r.x * 0.5) * f, sn * sn, sn * 1.5, dt);
       const w2 = i === 1 ? Math.sin(this.t * 3.1) * 0.06 + o.scheef.x : o.scheef.x * 0.6;
+      bo.scale.y = [1.16, 1, 1.26][i];
+      const vorm = [[18,4,1.16],[50,44,1],[9,-22,1.26]][i];
+      bo.position.x = (o.o.x + vorm[0] - KOP[0]) * S;
+      bo.position.y = (o.o.y + vorm[1] - KOP[1]) * S;
+      bo.scale.y = vorm[2];
       bo.quaternion.setFromEuler(e1.set(w2 * 0.8 + (i === 2 ? 0.06 : 0), (i === 0 ? -0.22 : i === 2 ? 0.3 : 0.02) + w2 * 0.4, (i === 2 ? -0.1 : 0.05) + w2 * 0.5, 'YXZ'));
     });
     if (b.rAnt) b.rAnt.quaternion.setFromEuler(e1.set(Math.sin(this.t * 6.2) * 0.1 * (1 + this.dein.p.v * 0.001), 0, Math.cos(this.t * 5.3) * 0.12, 'YXZ'));

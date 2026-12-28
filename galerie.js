@@ -7,7 +7,9 @@ import { PORTFOLIO, laadBeeld } from './portfolio.js';
 const kl = (x, a, b) => Math.max(a, Math.min(b, x)), glad = t => { t = kl(t, 0, 1); return t * t * (3 - 2 * t); };
 // mnrv.nl voorop: de retroroute is het begin van de rondleiding
 const ORDE = ['mnrv.nl', 'denotenman.com', 'veravaleur.com', 'stukverdriet.com', 'mrsvision.nl', 'abearsbatch.com'];
-const SITES = ORDE.map(n => PORTFOLIO.find(p => p.site === n)).filter(Boolean);
+const URLS = ['denotenman.com','stukverdriet.com','mnrv.nl','veravaleur.com','mrsvision.nl','abearsbatch.com'];
+const SITES = ORDE.map(n => PORTFOLIO.find(p => p.site === n)).filter(Boolean)
+  .map(p => ({ ...p, site: URLS[p.tv] }));
 const VAK = 720 * 1013 / 1800;          // hoeveel beeldpunten van de strook er tegelijk op het doek passen
 const OVER = 0.55;                      // duur van de overgang tussen twee beelden
 const BLAD = { b: 1536, h: 817, rand: 72, kop: 196, gat: 26 };   // het overzicht, in de verhouding van het beeldvlak
@@ -42,7 +44,7 @@ const CSS = `
 .gv.weg .lijst{display:none}
 .gv .lijst button{width:100%;justify-content:flex-start;height:42px;gap:12px;font-size:14px}
 .gv .lijst button i{font-style:normal;opacity:.45;font-variant-numeric:tabular-nums;font-size:12px}
-.gv .vol{position:absolute;inset:0;background:#0b0b0b;pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;
+.gv .vol{position:absolute;inset:5% 6% 14%;border-radius:12px;background:#0b0b0b;pointer-events:auto;overflow-y:auto;overscroll-behavior:contain;
   opacity:0;transition:opacity .3s;display:none;scrollbar-width:thin}
 .gv.open .vol{display:block;opacity:1}
 .gv .vol img{display:block;width:100%;max-width:1320px;margin:0 auto;height:auto}
@@ -191,7 +193,7 @@ export class Galerie {
   }
   tik(u, v) {                                     // tik op het doek: kies een project, of bekijk het groot
     this.wakker();
-    if (this.inMenu) { const q = this.vak(u, v); if (q) this.ga(q.i); return; }
+    if (this.inMenu) { const q = this.vak(u, v); if (q) { this.ga(q.i); this.schermvullend(true); } return; }
     this.schermvullend(!this.vol);
   }
   rol(d) { if (this.inMenu) return; this.y = kl(this.y + d, 0, 1); if (this.vol) this.zetVolRol(); }
@@ -237,11 +239,19 @@ export class Galerie {
   }
   volBeeld() {
     const p = this.site; if (!p) return;
-    const img = document.createElement('img');
-    img.src = 'portfolio/' + p.beeld; img.alt = p.site; img.decoding = 'async';
-    this.volEl.replaceChildren(img);
-    const mik = () => this.zetVolRol();
-    requestAnimationFrame(mik); img.addEventListener('load', mik, { once: true });
+    const frame = document.createElement('iframe');
+    frame.title = p.site;
+    frame.setAttribute('sandbox','allow-scripts allow-same-origin allow-forms allow-popups');
+    frame.referrerPolicy = 'no-referrer';
+    frame.style.cssText = 'width:100%;height:calc(100% - 40px);border:0;background:white;display:block';
+    frame.src = 'https://' + p.site;
+    const link = document.createElement('a');
+    link.href = frame.src;
+    link.target = '_blank';
+    link.rel = 'noopener noreferrer';
+    link.textContent = p.site + ' openen in nieuw tabblad';
+    link.style.cssText = 'display:block;padding:9px;color:white;text-align:center;background:#222';
+    this.volEl.replaceChildren(link, frame);
   }
   zetVolRol() { this.eigenRol = true; this.volEl.scrollTop = this.y * Math.max(0, this.volEl.scrollHeight - this.volEl.clientHeight); this.eigenRol = false; }
   uitRol() { const m = Math.max(1, this.volEl.scrollHeight - this.volEl.clientHeight); this.y = kl(this.volEl.scrollTop / m, 0, 1); }

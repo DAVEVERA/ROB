@@ -36,16 +36,27 @@ function bouwBediening(mat) {
   voeg(doos(b + 10, 26, d + 8, 8, 2), 'donker', z(0, onder + 10, 0), { tint: 1 });
   for (const s of [-1, 1]) { voeg(doos(7, hoog - 40, d - 16, 2), 'donker', z(s * (b / 2 + 1), my, 0), { tint: 0.9 }); for (const q of [-1, 1]) v.punt('schroef', z(0, my + q * (hoog / 2 - 24), d / 2 + 3), s * (b / 2 - 20), 0, 0, 1.6); }
   // de grote knop: ring, kraag en een bolle kop die je bijna moet indrukken
+
   const K = z(0, KNOP.y, d / 2 + 6, H);
   voeg(buis(KNOP.r + 16, KNOP.r + 2, 14, 26, 2), 'donker', K, { tint: 1.2 });
   voeg(draai([[0, 0], [KNOP.r - 4, 0], [KNOP.r, 7], [KNOP.r, 20], [KNOP.r - 12, 30], [0, 32]], 26, 2), 'chroom', z(0, KNOP.y, d / 2 + 14, H), { tint: 1.7 });
   for (let i = 0; i < 18; i++) voeg(doos(5, 12, 9, 1.5), 'donker', z(Math.sin(i / 18 * 6.283) * (KNOP.r - 3), KNOP.y + Math.cos(i / 18 * 6.283) * (KNOP.r - 3), d / 2 + 24, 0, 0, -i / 18 * 6.283), { tint: 0.9 });
+
   // venstertje met een strookje tekst eronder
   voeg(plaat(rondVak(100, 38, 6), 9, 2), 'donker', z(0, -222, d / 2 + 3), { tint: 0.8 });
   voeg(doos(84, 24, 4, 1), 'zwart', z(0, -222, d / 2 + 8));
   // zes zwarte drukknopjes in een rij, met een chromen ringetje
   for (const y of TOETS) { voeg(buis(30, 23, 10, 18, 1.5), 'chroom', z(0, y, d / 2 + 2, H), { tint: 0.75 }); voeg(cil(23, 18, 18, 2), 'donker', z(0, y, d / 2 + 8, H), { tint: 1.25 }); voeg(cil(15, 3, 14, 0.6), 'zwart', z(0, y, d / 2 + 17, H)); }
   const meshes = v.klaar();
+  // Beweeg alleen de knopdelen in de bestaande geometrie. De puntenvolgorde blijft gelijk.
+  const knoppen = [];
+  for (const mesh of meshes) {
+    const pos = mesh.geometry.attributes.position;
+    for (let i = 0; i < pos.count; i++) {
+      if (pos.getZ(i) > d * S / 2 + 0.045 && Math.hypot(pos.getX(i), pos.getY(i) - KNOP.y * S) < 0.61)
+        knoppen.push([pos, i, pos.getZ(i)]);
+    }
+  }
   // de knop gloeit zacht zolang er nog niemand op gedrukt heeft
   const gloed = new THREE.Mesh(new THREE.PlaneGeometry((KNOP.r * 2 + 70) * S, (KNOP.r * 2 + 70) * S), new THREE.ShaderMaterial({ transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     uniforms: { uK: { value: 0 } },
@@ -55,7 +66,7 @@ function bouwBediening(mat) {
   // de kabel: een rechte stalen draad die we per beeld op maat zetten
   const kb = new THREE.Group(), vk = new Verzamel(kb, mat);
   vk.voeg(cil(3.6, 100, 7, 0.6), 'chroom', z(0, -50, 0), { tint: 0.7 }); vk.klaar();
-  return { bot, kabel: kb, gloed, meshes };
+  return { bot, kabel: kb, gloed, meshes, knoppen };
 }
 
 /* ---------- het beamerscherm ---------- */
@@ -298,7 +309,7 @@ export class Show {
         this.inHand = 1;
         if (this.keer('a', 0.25)) R.doe('knopdruk', 9);
         if (this.keer('k', 1.15)) { this.gedrukt = 1; R.mood('verrast', 1.3); R.kop.pitch.v -= 16; R.lijf.pitch.v += 5; this.knopIn = 1; R.rups.geschrokken = Math.max(R.rups.geschrokken, 0.8); }
-        this.knopIn = Math.max(0, (this.knopIn ?? 0) - dt * 2.2);
+        this.knopIn = glad((t - 0.88) / 0.27) * (1 - glad((t - 1.26) / 0.38));
         if (t > FASE.druk) { this.naar('rol'); R.doe('knopvast', 9); R.mood('blij', 3); }
         break;
       }
@@ -355,23 +366,117 @@ export class Show {
     const g = glad(this.inHand);
     if (g > 0.001) { this.vuist(v2, this.qVuist ??= new Q4()); hang.lerp(v2, g); hq.slerp(this.qVuist, g); }
     const p = this.hangNu;
-    p.lerp(hang, 1 - Math.exp(-dt * (this.inHand > 0.5 ? 16 : 6)));
-    (this.qNu ??= hq.clone()).slerp(hq, 1 - Math.exp(-dt * (this.inHand > 0.5 ? 16 : 7)));
+    p.lerp(hang, 1 - Math.exp(-dt * (g === 1 ? Infinity : 8)));
+    (this.qNu ??= hq.clone()).slerp(hq, 1 - Math.exp(-dt * (g === 1 ? Infinity : 8)));
+    if (g < 0.999 && this.op < 0.95) this.houdKastVrij(p, dt, g);
+    else this.uitwijk = 0;
     const a = this.anker, lang = Math.max(0.4, a.distanceTo(p));
     b.bot.position.copy(p); b.bot.quaternion.copy(this.qNu);
     b.kabel.position.copy(a); v2.copy(p).sub(a).divideScalar(lang);
     b.kabel.quaternion.setFromUnitVectors(v3.set(0, -1, 0), v2); b.kabel.scale.set(1, lang, 1);
+    if (g > 0.001) this.sluitHand(g);
+    const indruk = -0.13 * (this.knopIn ?? 0);
+    if (indruk !== b.indruk) {
+      b.indruk = indruk;
+      for (const [pos, i, z] of b.knoppen) pos.setZ(i, z + indruk);
+      for (const mesh of b.meshes) mesh.geometry.attributes.position.needsUpdate = true;
+    }
+    b.gloed.position.z = (BED.d / 2 + 30) * S + indruk;
     b.gloed.material.uniforms.uK.value = (this.bezig ? this.pulse : this.pulse * (R.kalm ? 0.6 : 1)) * (1 - (this.knopIn ?? 0) * 0.4);
   }
   // Plek en stand in de vuist. De kast blijft rechtop hangen, zoals een bediening aan zijn kabel doet;
   // de vuist pakt hem halverwege vast en de knoppen draaien naar de bezoeker toe.
+  // De kast kan aan haar kabel naar voren uitwijken. Neem ook de ruimte
+  // tussen de gewrichten mee, anders kan de onderarm de kast doorsnijden.
+  houdKastVrij(p, dt, g) {
+    const b = this.R.botten;
+    const a = this._armA ??= new V3(), eind = this._armB ??= new V3();
+    const rust = this.hang.z;
+    let grens = rust;
+    const toets = (x,y,z,r) => {
+      const dx = Math.max(0, Math.abs(p.x-x) - 1.05);
+      const dy = Math.max(0, y-p.y-0.25, p.y-5.95-y);
+      const d = Math.hypot(dx,dy);
+      if (d < r) grens = Math.max(grens, z + 0.83 + Math.sqrt(r*r-d*d));
+    };
+    const lijn = (van, naar, straal) => {
+      van.getWorldPosition(a);
+      naar.getWorldPosition(eind);
+      for (let j = 0; j <= 12; j++) {
+        const u = j/12;
+        toets(a.x+(eind.x-a.x)*u, a.y+(eind.y-a.y)*u, a.z+(eind.z-a.z)*u, straal);
+      }
+    };
+    lijn(b.armR, b.onderarmR, 1.45);
+    lijn(b.onderarmR, b.handR, 1.5);
+    lijn(b.handR, b.vR20, 1.22);
+    for (let i=0; i<5; i++) {
+      const naam = 'vR'+i;
+      for (let j=0; j<2; j++) lijn(b[naam+j], b[naam+(j+1)], 0.42);
+      b[naam+2].getWorldPosition(a);
+      toets(a.x,a.y,a.z,0.96);
+    }
+    const nodig = Math.max(0, grens - rust);
+    this.uitwijk = Math.max(nodig, (this.uitwijk ?? 0) * Math.exp(-dt * 3));
+    p.z = Math.max(p.z, rust + this.uitwijk * (1 - g));
+  }
+
+  sluitHand(g) {
+    const botten = this.R.botten;
+
+    const draai = this._draai ??= new Q4();
+    const recht = this._recht ??= new V3(), doel = this._doel ??= new V3();
+    const druk = this.fase === 'druk' ? glad((this.ft - 0.18) / 0.74) * (1 - glad((this.ft - 1.46) / 0.48)) : 0;
+    // De handpalm ligt achter de kast. Vier vingers komen om de rechterrand,
+    // de duim blijft aan de kant van de knoppen.
+    const raak = this._raak ??= new V3();
+    for (let i = 1; i <= 4; i++) {
+      const hoogte = -3.1 + (2.5 - i) * 0.48;
+      for (let j = 0; j < 3; j++) {
+        const bot = botten['vR' + i + j];
+        const been = j === 2 ? bot.position : botten['vR' + i + (j+1)].position;
+        if (j === 0) raak.set(1.05, hoogte, -0.87);
+        if (j === 1) raak.set(1.06, hoogte, 0.68);
+        if (j === 2) raak.set(0.74, hoogte, 0.84);
+        this.bed.bot.localToWorld(raak);
+        bot.parent.worldToLocal(raak).sub(bot.position).normalize();
+        draai.setFromUnitVectors(recht.copy(been).normalize(), raak);
+        bot.quaternion.slerp(draai,g);
+        bot.updateWorldMatrix(true,false);
+      }
+    }
+    const top = botten.vR02, tip = this._tip ??= new V3();
+    const kast = this.bed.bot;
+    doel.set(-0.52, -2.35, 0.82).lerp(v1.set(0,KNOP.y*S,1.08 - 0.13*(this.knopIn ?? 0)),druk);
+    kast.localToWorld(doel);
+    const eind = this._eind ??= new V3();
+    eind.copy(top.position).normalize().multiplyScalar(0.55);
+    for (let ronde = 0; ronde < 6; ronde++) {
+      for (let j = 2; j >= 0; j--) {
+        const bot = botten['vR0' + j];
+        top.localToWorld(tip.copy(eind));
+        bot.parent.worldToLocal(tip).sub(bot.position).normalize();
+        bot.parent.worldToLocal(v2.copy(doel)).sub(bot.position).normalize();
+        draai.setFromUnitVectors(tip,v2);
+        bot.quaternion.premultiply(draai.slerp(this._nul ??= new Q4(), 1-g));
+        bot.updateWorldMatrix(true,false);
+      }
+    }
+  }
+
   vuist(uit, q) {
     const h = this.R.botten.handR; h.updateWorldMatrix(true, false);
-    const op = v3.set(0.05 + this.zwaai.x.x * 0.3, 1, 0.2 + this.zwaai.z.x * 0.3).normalize();
-    const voor = (this._v ??= new V3()).set(0.1, 0, 1).normalize();
-    voor.addScaledVector(op, -voor.dot(op)).normalize();
-    q.setFromRotationMatrix(m1.makeBasis((this._z ??= new V3()).crossVectors(op, voor), op, voor));
-    uit.set(-0.02, -2.1, 0.3).applyMatrix4(h.matrixWorld).addScaledVector(op, GRIJP);
+    const op = this._op ??= new V3(), voor = this._voor ??= new V3();
+    const zij = this._zij ??= new V3(), punt = this._punt ??= new V3();
+    const wijs = this.R.botten.vR10, pink = this.R.botten.vR40;
+    wijs.getWorldPosition(uit);
+    pink.getWorldPosition(punt);
+    op.subVectors(uit, punt).normalize();
+    voor.set(0,0,1).addScaledVector(op,-op.z).normalize();
+    zij.crossVectors(op,voor).normalize();
+    q.setFromRotationMatrix(m1.makeBasis(zij, op, voor));
+    uit.lerp(punt, 0.5).addScaledVector(op, 3.1)
+      .addScaledVector(voor, 0.88).addScaledVector(zij, -0.04);
     return uit;
   }
 
